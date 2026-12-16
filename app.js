@@ -920,6 +920,15 @@ async function renderMemorial(id) {
       <p class="note">أول تذكير: ${esc(dayName(r.when))}</p>
       <div class="stack">${apple ? aBtn + gBtn : gBtn + aBtn}</div>
       <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
+    // الآيفون مبيفتحش ملف التقويم من زرار التحميل العادي، فبنفتحه مباشرة
+    // وسفاري بيسأل «إضافة إلى التقويم»
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) {
+      const icsA = $(`a[download="athar-${kind}.ics"]`, sheet);
+      icsA.addEventListener('click', (ev) => {
+        ev.preventDefault();
+        location.href = 'data:text/calendar;charset=utf-8,' + encodeURIComponent(r.icsText);
+      });
+    }
   }));
 
   // ------------------------------- إشعار الجمعة
@@ -1095,21 +1104,37 @@ async function renderMemorial(id) {
       <p class="note">صورة فيها كود QR: ابعتها حالة على واتساب، أو اطبعها وحطها في العزا. أي حد يصوّر الكود بالموبايل هيفتح الصفحة.</p>
       <div class="card-prev" id="card-prev"><p class="muted">بنجهّز الكارت…</p></div>
       <div class="stack" id="card-actions" hidden>
-        <a class="btn primary" id="card-dl" download="athar-card.png">حمّل الصورة</a>
+        <button class="btn primary" type="button" id="card-dl">حمّل الصورة</button>
         <button class="btn ghost" type="button" id="card-share" hidden>شارك الصورة</button>
         <button class="btn ghost" type="button" id="card-print">اطبع الكارت</button>
       </div>
       <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
     try {
-      const done = Object.values(stats.juz || {}).filter((v) => v && v.s === 2).length;
+      const done = new Set(Object.entries(stats.juz || {}).filter(([, v]) => v && v.s === 2).map(([k]) => +k));
       const { drawCard } = await extras();
       const cv = await drawCard({ page: { ...page, initial }, url, done });
       const png = cv.toDataURL('image/png');
       $('#card-prev', sheet).innerHTML = `<img src="${png}" alt="كارت ${esc(page.name)} فيه كود QR">`;
-      $('#card-dl', sheet).href = png;
-      $('#card-actions', sheet).hidden = false;
       const blob = await new Promise((res) => cv.toBlob(res, 'image/png'));
       const file = blob && new File([blob], 'athar-card.png', { type: 'image/png' });
+      $('#card-actions', sheet).hidden = false;
+      // التحميل: على الآيفون بنفتح قايمة المشاركة (فيها «حفظ الصورة»)، وعلى أندرويد والكمبيوتر بنحمّل ملف عادي
+      $('#card-dl', sheet).addEventListener('click', async () => {
+        const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+        if (ios && file && navigator.canShare && navigator.canShare({ files: [file] })) {
+          try { await navigator.share({ files: [file] }); return; }
+          catch (err) { if (err && err.name === 'AbortError') return; }
+        }
+        try {
+          const u = URL.createObjectURL(blob || await (await fetch(png)).blob());
+          const a = document.createElement('a');
+          a.href = u; a.download = 'athar-card.png'; a.rel = 'noopener';
+          document.body.appendChild(a); a.click(); a.remove();
+          setTimeout(() => URL.revokeObjectURL(u), 10000);
+          if (!ios) toast('الصورة اتحمّلت ✓ هتلاقيها في التنزيلات (Downloads)', 4000);
+        } catch (err) { console.error(err); }
+        if (ios) toast('لو الصورة ماتحمّلتش: دوس مطوّل على الكارت واختار «حفظ الصورة»', 5000);
+      });
       if (file && navigator.canShare && navigator.canShare({ files: [file] })) {
         const sb = $('#card-share', sheet);
         sb.hidden = false;

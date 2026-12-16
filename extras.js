@@ -24,14 +24,27 @@ function wrap(ctx, text, max) {
   return lines;
 }
 
-function ringArcs(ctx, cx, cy, r, w, doneCount) {
+// بيقسم الكلام على سطرين متوازنين بدل ما كلمة تنزل لوحدها
+function balance(ctx, text, max) {
+  const words = String(text).split(/\s+/);
+  if (ctx.measureText(text).width <= max || words.length < 2) return [text];
+  let best = null;
+  for (let i = 1; i < words.length; i++) {
+    const a = words.slice(0, i).join(' '), b = words.slice(i).join(' ');
+    const w = Math.max(ctx.measureText(a).width, ctx.measureText(b).width);
+    if (!best || w < best.w) best = { w, lines: [a, b] };
+  }
+  return best.w <= max ? best.lines : wrap(ctx, text, max);
+}
+
+function ringArcs(ctx, cx, cy, r, w, done) {
   ctx.lineCap = 'round';
   ctx.lineWidth = w;
   const step = (12 * Math.PI) / 180, gap = (3.2 * Math.PI) / 180;
   for (let i = 0; i < 30; i++) {
     const a1 = -Math.PI / 2 - i * step - gap / 2;
     const a2 = -Math.PI / 2 - (i + 1) * step + gap / 2;
-    ctx.strokeStyle = i < doneCount ? C.brass : C.line;
+    ctx.strokeStyle = done.has(i + 1) ? C.brass : C.line;   // نفس الأجزاء اللي اتقرت فعلاً
     ctx.beginPath();
     ctx.arc(cx, cy, r, a1, a2, true);
     ctx.stroke();
@@ -39,7 +52,7 @@ function ringArcs(ctx, cx, cy, r, w, doneCount) {
 }
 
 /** بيرسم كارت ١٠٨٠×١٣٥٠ فيه الاسم والصورة وكود QR، ويرجّع canvas */
-export async function drawCard({ page, url, done }) {
+export async function drawCard({ page, url, done = new Set() }) {
   await Promise.all([
     document.fonts.load('700 80px Amiri'), document.fonts.load('400 40px Amiri'),
     document.fonts.load('400 30px Alexandria'),
@@ -90,7 +103,7 @@ export async function drawCard({ page, url, done }) {
   qr.make();
   const n = qr.getModuleCount();
   const box = 300, cell = Math.floor(box / (n + 4)), qs = cell * (n + 4);
-  const qx = cx - qs / 2, qy = 830;
+  const qx = cx - qs / 2, qy = 815;
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   ctx.roundRect ? ctx.roundRect(qx - 10, qy - 10, qs + 20, qs + 20, 26) : ctx.rect(qx - 10, qy - 10, qs + 20, qs + 20);
@@ -103,11 +116,12 @@ export async function drawCard({ page, url, done }) {
   // الكلام تحت الكود
   ctx.fillStyle = C.ink;
   ctx.font = '400 38px Alexandria';
-  const lines = wrap(ctx, `امسح الكود وشاركنا في ختمة قرآن وتسبيح ودعاء ${g('له', 'لها')}`, W - 200);
-  lines.forEach((l, i) => ctx.fillText(l, cx, qy + qs + 80 + i * 54));
+  const lines = balance(ctx, `امسح الكود وشاركنا في ختمة قرآن وتسبيح ودعاء ${g('له', 'لها')}`, W - 200);
+  const ty = qy + qs + 72;
+  lines.forEach((l, i) => ctx.fillText(l, cx, ty + i * 54));
   ctx.fillStyle = C.muted;
   ctx.font = '400 30px Alexandria';
-  ctx.fillText('أثر · صدقة جارية', cx, H - 50);
+  ctx.fillText('أثر · صدقة جارية', cx, Math.max(H - 44, ty + (lines.length - 1) * 54 + 70));
   return cv;
 }
 
@@ -158,7 +172,7 @@ export function reminder(kind, page, url) {
     'END:VEVENT', 'END:VCALENDAR',
   ].join('\r\n');
   const ics = URL.createObjectURL(new Blob([icsText], { type: 'text/calendar;charset=utf-8' }));
-  return { google, ics, when: start };
+  return { google, ics, icsText, when: start };
 }
 
 export const isApple = () => /iPhone|iPad|iPod|Macintosh/.test(navigator.userAgent) && 'ontouchend' in document || /iPhone|iPad|iPod/.test(navigator.userAgent);

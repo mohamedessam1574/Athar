@@ -43,8 +43,10 @@ service cloud.firestore {
 
       // دعوات العيلة والصحاب
       match /msgs/{msgId} {
-        allow get: if true;
-        allow list: if request.query.limit <= 50;
+        // دعوات صفحة اتمسحت محدش يقدر يقراها
+        allow get: if get(/databases/$(database)/documents/pages/$(pageId)).data.deleted == false;
+        allow list: if request.query.limit <= 50
+          && get(/databases/$(database)/documents/pages/$(pageId)).data.deleted == false;
         allow create: if request.resource.data.keys().hasAll(['n', 'm', 't'])
           && request.resource.data.keys().hasOnly(['n', 'm', 't'])
           && request.resource.data.n is string && request.resource.data.n.size() > 0 && request.resource.data.n.size() <= 40
@@ -121,6 +123,84 @@ service cloud.firestore {
         && surahStep(os, ns, 'mulk');
     }
 
+    // كل جزء: {s: 1 محجوز أو 2 اتقرا، n: الاسم (٤٠ حرف بالكتير)، d: الجهاز، t: الوقت}
+    function juzOk(m, k) {
+      return !(k in m) || (m[k] is map
+        && m[k].keys().hasOnly(['s', 'n', 'd', 't'])
+        && m[k].s in [1, 2]
+        && m[k].n is string && m[k].n.size() <= 40
+        && m[k].get('d', '') is string && m[k].get('d', '').size() <= 64);
+    }
+    function allJuzOk(m) {
+      return juzOk(m, '1')
+        && juzOk(m, '2')
+        && juzOk(m, '3')
+        && juzOk(m, '4')
+        && juzOk(m, '5')
+        && juzOk(m, '6')
+        && juzOk(m, '7')
+        && juzOk(m, '8')
+        && juzOk(m, '9')
+        && juzOk(m, '10')
+        && juzOk(m, '11')
+        && juzOk(m, '12')
+        && juzOk(m, '13')
+        && juzOk(m, '14')
+        && juzOk(m, '15')
+        && juzOk(m, '16')
+        && juzOk(m, '17')
+        && juzOk(m, '18')
+        && juzOk(m, '19')
+        && juzOk(m, '20')
+        && juzOk(m, '21')
+        && juzOk(m, '22')
+        && juzOk(m, '23')
+        && juzOk(m, '24')
+        && juzOk(m, '25')
+        && juzOk(m, '26')
+        && juzOk(m, '27')
+        && juzOk(m, '28')
+        && juzOk(m, '29')
+        && juzOk(m, '30');
+    }
+
+    // عدد الأجزاء اللي اتقرت فعلاً (مش المحجوزة بس)
+    function juzDone(m, k) {
+      return (k in m && m[k] is map && m[k].get('s', 0) == 2) ? 1 : 0;
+    }
+    function doneCount(m) {
+      return juzDone(m, '1')
+        + juzDone(m, '2')
+        + juzDone(m, '3')
+        + juzDone(m, '4')
+        + juzDone(m, '5')
+        + juzDone(m, '6')
+        + juzDone(m, '7')
+        + juzDone(m, '8')
+        + juzDone(m, '9')
+        + juzDone(m, '10')
+        + juzDone(m, '11')
+        + juzDone(m, '12')
+        + juzDone(m, '13')
+        + juzDone(m, '14')
+        + juzDone(m, '15')
+        + juzDone(m, '16')
+        + juzDone(m, '17')
+        + juzDone(m, '18')
+        + juzDone(m, '19')
+        + juzDone(m, '20')
+        + juzDone(m, '21')
+        + juzDone(m, '22')
+        + juzDone(m, '23')
+        + juzDone(m, '24')
+        + juzDone(m, '25')
+        + juzDone(m, '26')
+        + juzDone(m, '27')
+        + juzDone(m, '28')
+        + juzDone(m, '29')
+        + juzDone(m, '30');
+    }
+
     function validStatsUpdate(o, n) {
       return n.diff(o).affectedKeys().hasOnly(['tasbeeh', 'duas', 'khatmas', 'juz', 'lastAt', 'surahs', 'log'])
         // التسبيح بيزيد بس، وبحد أقصى ٢٠٠٠ في المرة
@@ -141,11 +221,12 @@ service cloud.firestore {
           (n.khatmas == o.khatmas
             && n.juz.size() >= o.juz.size() - 1
             && n.juz.size() <= o.juz.size() + 1
+            && allJuzOk(n.juz)
             && !n.diff(o).affectedKeys().hasAny(['lastAt']))
           ||
           // الختمة خلصت: العدّاد يزيد واحد والأجزاء تتصفّر
           (n.khatmas == o.khatmas + 1
-            && o.juz.size() >= 29
+            && doneCount(o.juz) >= 29
             && n.juz.size() == 0
             && n.lastAt == request.time)
         );
