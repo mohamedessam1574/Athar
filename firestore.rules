@@ -1,0 +1,138 @@
+rules_version = '2';
+
+// =====================================================================
+//  قواعد الأمان بتاعة «أثر»
+//  انسخ الملف ده كله والصقه في Firebase ← Firestore ← Rules ← Publish
+// =====================================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ---------------------------------------------------------------
+    //  بيانات الصفحة (الاسم والصورة والدعاء)
+    //  محدش يقدر يجيب لستة بكل الصفحات؛ اللي معاه اللينك بس يفتحها.
+    //  التعديل لصاحب لينك التعديل بس: لازم يكشف الخطوة اللي قبل
+    //  الـ hash المتخزن (eh)، وده محدش يقدر يحسبه غير اللي معاه السر.
+    // ---------------------------------------------------------------
+    match /pages/{pageId} {
+      allow get: if true;
+      allow list: if false;
+
+      allow create: if validId(pageId)
+        && request.resource.data.keys().hasAll(['name', 'gender', 'photo', 'dua', 'by', 'died', 'eh', 'en', 'deleted', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'gender', 'photo', 'dua', 'by', 'died', 'eh', 'en', 'deleted', 'createdAt'])
+        && validPage(request.resource.data)
+        && request.resource.data.eh.matches('^[0-9a-f]{64}$')
+        && request.resource.data.en is int
+        && request.resource.data.en > 0 && request.resource.data.en <= 5000
+        && request.resource.data.deleted == false
+        && request.resource.data.createdAt == request.time;
+
+      allow update: if request.resource.data.diff(resource.data).affectedKeys()
+            .hasOnly(['name', 'gender', 'photo', 'dua', 'by', 'died', 'eh', 'en', 'deleted', 'editedAt'])
+        && validPage(request.resource.data)
+        && request.resource.data.en is int
+        && request.resource.data.en == resource.data.en - 1
+        && request.resource.data.en >= 0
+        && request.resource.data.eh is string
+        && hashing.sha256(request.resource.data.eh).toHexString().lower() == resource.data.eh
+        && request.resource.data.deleted is bool
+        && request.resource.data.editedAt == request.time;
+
+      allow delete: if false;
+
+      // دعوات العيلة والصحاب
+      match /msgs/{msgId} {
+        allow get: if true;
+        allow list: if request.query.limit <= 50;
+        allow create: if request.resource.data.keys().hasAll(['n', 'm', 't'])
+          && request.resource.data.keys().hasOnly(['n', 'm', 't'])
+          && request.resource.data.n is string && request.resource.data.n.size() > 0 && request.resource.data.n.size() <= 40
+          && request.resource.data.m is string && request.resource.data.m.size() > 0 && request.resource.data.m.size() <= 300
+          && request.resource.data.t == request.time
+          && get(/databases/$(database)/documents/pages/$(pageId)).data.deleted == false;
+        allow update: if false;
+        // المسح لصاحب الصفحة بس: لازم يكون في نفس العملية أثبت إنه صاحبها
+        allow delete: if getAfter(/databases/$(database)/documents/pages/$(pageId)).data.en
+                      == get(/databases/$(database)/documents/pages/$(pageId)).data.en - 1;
+      }
+    }
+
+    // ---------------------------------------------------------------
+    //  العدّادات والختمة: أي حد معاه اللينك يقدر يزوّدها، بس بحدود.
+    // ---------------------------------------------------------------
+    match /stats/{pageId} {
+      allow get: if true;
+      allow list: if false;
+      allow create: if validId(pageId)
+        && existsAfter(/databases/$(database)/documents/pages/$(pageId))
+        && request.resource.data.keys().hasOnly(['tasbeeh', 'duas', 'khatmas', 'juz', 'surahs', 'log'])
+        && request.resource.data.tasbeeh == 0
+        && request.resource.data.duas == 0
+        && request.resource.data.khatmas == 0
+        && request.resource.data.juz is map && request.resource.data.juz.size() == 0
+        && request.resource.data.surahs is map && request.resource.data.surahs.size() == 0
+        && request.resource.data.log is list && request.resource.data.log.size() == 0;
+      allow update: if validStatsUpdate(resource.data, request.resource.data);
+      allow delete: if false;
+    }
+
+    function validId(id) {
+      return id.matches('^[A-Za-z0-9]{6,24}$');
+    }
+
+    function validPage(d) {
+      return d.name is string && d.name.size() > 0 && d.name.size() <= 80
+        && d.gender in ['m', 'f']
+        && d.photo is string && d.photo.size() <= 300000
+        && d.dua is string && d.dua.size() <= 1500
+        && d.by is string && d.by.size() <= 60
+        && d.died is string && (d.died == '' || d.died.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+    }
+
+    function surahStep(os, ns, k) {
+      return ns.get(k, 0) is int
+        && ns.get(k, 0) >= os.get(k, 0)
+        && ns.get(k, 0) <= os.get(k, 0) + 1;
+    }
+
+    function validSurahs(os, ns) {
+      return ns is map
+        && ns.keys().hasOnly(['fatiha', 'ikhlas', 'yasin', 'mulk'])
+        && surahStep(os, ns, 'fatiha')
+        && surahStep(os, ns, 'ikhlas')
+        && surahStep(os, ns, 'yasin')
+        && surahStep(os, ns, 'mulk');
+    }
+
+    function validStatsUpdate(o, n) {
+      return n.diff(o).affectedKeys().hasOnly(['tasbeeh', 'duas', 'khatmas', 'juz', 'lastAt', 'surahs', 'log'])
+        // التسبيح بيزيد بس، وبحد أقصى ٢٠٠٠ في المرة
+        && n.tasbeeh is int && n.tasbeeh >= o.tasbeeh && n.tasbeeh <= o.tasbeeh + 2000
+        // الدعاء بيزيد واحد واحد
+        && n.duas is int && n.duas >= o.duas && n.duas <= o.duas + 1
+        // السور القصيرة بتزيد واحد واحد
+        && (!('surahs' in n) || validSurahs(o.get('surahs', {}), n.surahs))
+        // آخر الأعمال: لستة صغيرة
+        && (!('log' in n) || (n.log is list && n.log.size() <= 12))
+        && n.khatmas is int
+        && n.juz is map && n.juz.size() <= 30
+        && n.juz.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10',
+                                 '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',
+                                 '21', '22', '23', '24', '25', '26', '27', '28', '29', '30'])
+        && (
+          // تغيير جزء واحد بس (حجز، أو خلّص، أو إلغاء حجز)
+          (n.khatmas == o.khatmas
+            && n.juz.size() >= o.juz.size() - 1
+            && n.juz.size() <= o.juz.size() + 1
+            && !n.diff(o).affectedKeys().hasAny(['lastAt']))
+          ||
+          // الختمة خلصت: العدّاد يزيد واحد والأجزاء تتصفّر
+          (n.khatmas == o.khatmas + 1
+            && o.juz.size() >= 29
+            && n.juz.size() == 0
+            && n.lastAt == request.time)
+        );
+    }
+  }
+}

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>أثر — صفحة صدقة جارية</title>
+  <meta name="claude:search" content="An Arabic memorial web app for ongoing charity (sadaqah jariyah). A visitor creates a page for a deceased person; family reserve and read parts of a group Quran reading inside the page, count short surahs, tap a shared dhikr counter with goals, post prayers, set Friday reminders and share a QR card. Calm limestone, basil green and brass design with a ring of 30 arcs.">
+  <meta name="description" content="صفحة صدقة جارية لروح حد عزيز: ختمة قرآن جماعية، وتسبيح بعدّاد واحد للكل، ودعاء.">
+  <meta name="theme-color" content="#E8ECE6" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#101A17" media="(prefers-color-scheme: dark)">
+
+  <!-- معاينة اللينك في واتساب وفيسبوك -->
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="ar_EG">
+  <meta property="og:title" content="أثر — صدقة جارية">
+  <meta property="og:description" content="شاركنا في ختمة قرآن جماعية وتسبيح ودعاء لروح من نحب.">
+  <meta property="og:image" content="https://mohamedessam1574.github.io/Athar/icons/og.png">
+
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="أثر">
+  <meta name="mobile-web-app-capable" content="yes">
+
+  <link rel="preload" href="fonts/alexandria-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preload" href="fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="style.css">
+  <link rel="modulepreload" href="app.js">
+  <link rel="modulepreload" href="util.js">
+  <link rel="modulepreload" href="store.js">
+</head>
+<body>
+  <div id="app" aria-live="off">
+    <main class="wrap boot"><p class="muted">جاري الفتح…</p></main>
+  </div>
+
+  <dialog id="sheet" class="sheet" aria-labelledby="sheet-title"></dialog>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <noscript>
+    <p class="wrap">التطبيق محتاج JavaScript يكون شغّال في المتصفح.</p>
+  </noscript>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
