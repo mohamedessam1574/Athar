@@ -105,6 +105,7 @@ function forgetPage(id) {
   ls.set('athar-pages', JSON.stringify(myPages().filter((p) => p.id !== id)));
   ls.del(`athar-key-${id}`);
   ls.del(`athar-page-${id}`);
+  if (ls.get('athar-last') === id) ls.del('athar-last');
 }
 
 // تصغير الصورة لمربع ٤٨٠ بكسل عشان تتخزن في قاعدة البيانات ببلاش
@@ -453,6 +454,7 @@ async function renderMemorial(id) {
   if (!page) { ls.del(cacheKey); return renderMessage('الصفحة دي مش موجودة', 'يمكن اللينك ناقص حرف. اطلب من اللي بعته يبعته تاني.'); }
   if (page.deleted) { ls.del(cacheKey); forgetPage(id); return renderMessage('الصفحة دي اتمسحت', 'صاحب الصفحة مسحها. تقدر تعمل صفحة جديدة لحد عزيز عليك.'); }
   keep(page);
+  ls.set('athar-last', id);                       // آخر صفحة اتفتحت، عشان التطبيق يرجعلها
 
   let ownerKey = await findOwnerKey(id, page);
   rememberPage({ id, name: page.name });
@@ -1135,6 +1137,19 @@ async function renderMemorial(id) {
 // =====================================================================
 //  البداية
 // =====================================================================
+// لما التطبيق يتفتح من الأيقونة، يرجع لآخر صفحة كانت مفتوحة.
+// (مرة واحدة بس في كل فتحة، عشان كلمة «أثر» اللي فوق تفضل توديك للرئيسية)
+const qs = new URLSearchParams(location.search);
+const launched = qs.has('launch') || matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+let alreadyLaunched = false;
+try { alreadyLaunched = sessionStorage.getItem('athar-launched') === '1'; sessionStorage.setItem('athar-launched', '1'); } catch {}
+const last = ls.get('athar-last');
+if (!qs.get('p') && launched && !alreadyLaunched && last && /^[A-Za-z0-9]{6,24}$/.test(last)) {
+  history.replaceState(null, '', `${location.pathname}?p=${last}`);
+} else if (qs.has('launch')) {
+  history.replaceState(null, '', location.pathname);
+}
+
 const pid = new URLSearchParams(location.search).get('p');
 if (pid && /^[A-Za-z0-9]{6,24}$/.test(pid)) renderMemorial(pid);
 else if (pid) renderMessage('اللينك ده مش مظبوط', 'اتأكد إنك نسخت اللينك كامل.');

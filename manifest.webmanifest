@@ -5,7 +5,7 @@
   "lang": "ar",
   "dir": "rtl",
   "id": "./",
-  "start_url": "./",
+  "start_url": "./?launch=1",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
