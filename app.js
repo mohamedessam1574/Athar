@@ -16,6 +16,7 @@ import { drawCard, reminder, isApple, dayName } from './extras.js';
 
 const MY_WHATSAPP = '201090552491';
 const MY_INSTAGRAM = 'xo_mohamed_essam';
+const MY_FACEBOOK = 'https://www.facebook.com/share/1EW6npxnbP/';
 const app = $('#app');
 let cleanup = [];
 
@@ -64,6 +65,7 @@ const footer = () => `
     <div class="social">
       <a href="https://wa.me/${MY_WHATSAPP}" target="_blank" rel="noopener" aria-label="كلّم محمد عصام على واتساب">${I.whatsapp}</a>
       <a href="https://instagram.com/${MY_INSTAGRAM}" target="_blank" rel="noopener" aria-label="حساب محمد عصام على إنستجرام">${I.instagram}</a>
+      <a href="${MY_FACEBOOK}" target="_blank" rel="noopener" aria-label="صفحة محمد عصام على فيسبوك">${I.facebook}</a>
     </div>
     <p class="foot-note">مجاني ومن غير إعلانات. لو نفعك، ادعيلنا بظهر الغيب.</p>
   </footer>`;
