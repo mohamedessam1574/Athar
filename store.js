@@ -2,8 +2,8 @@
 //  التخزين: Firebase (العدّادات المشتركة) أو وضع التجربة (على الجهاز بس)
 // =====================================================================
 
-import { firebaseConfig } from './firebase-config.js';
-import { ls, err, rid, clone, DEVICE, tsMs, CHAIN_N, chainAt, ownerProof } from './util.js';
+import { firebaseConfig, vapidKey } from './firebase-config.js';
+import { ls, err, rid, clone, DEVICE, tsMs, CHAIN_N, chainAt, ownerProof, sha256hex } from './util.js';
 
 const FB_VERSION = '13.5.1';     // نسخة Firebase اللي بنحمّلها من جوجل
 const STALE_DAYS = 3;            // بعد كام يوم الحجز يعتبر قديم ويقدر حد تاني ياخده
@@ -143,6 +143,28 @@ async function firebaseStore(cfg) {
         onError);
     },
     addMsg(id, msg) { return F.addDoc(msgsCol(id), { ...msg, t: F.serverTimestamp() }); },
+
+    // ---------- إشعارات الجمعة
+    async push(pageId, on) {
+      let M;
+      try { M = await import(base + 'firebase-messaging.js'); } catch (e) { console.error(e); throw err('sdk'); }
+      if (!(await M.isSupported().catch(() => false))) throw err('push-unsupported');
+      if (!vapidKey) throw err('push-config');
+      // الإذن نفسه بيتطلب في app.js أول ما الزرار يتداس (الآيفون بيشترط كده)
+      if (Notification.permission !== 'granted') {
+        if (on) throw err('push-denied');
+        return;                                      // مفيش إذن أصلاً، يبقى مفيش إشعارات
+      }
+      const reg = await navigator.serviceWorker.ready;
+      const token = await M.getToken(M.getMessaging(fbApp), { vapidKey, serviceWorkerRegistration: reg });
+      if (!token) throw err('push-token');
+      const ref = F.doc(db, 'pushSubs', await sha256hex(token));
+      await F.setDoc(ref, {
+        token,
+        pages: on ? F.arrayUnion(pageId) : F.arrayRemove(pageId),
+        t: F.serverTimestamp(),
+      }, { merge: true });
+    },
     deleteMsg(id, secret, msgId) {
       return F.runTransaction(db, async (tx) => {
         const snap = await tx.get(pageRef(id));
@@ -233,6 +255,7 @@ function demoStore() {
         return s.surahs[key];
       });
     },
+    async push() { throw err('push-demo'); },
     watchMsgs(id, onData) { return watch('msgs', id, onData); },
     async addMsg(id, msg) {
       const d = load();

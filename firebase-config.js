@@ -10,3 +10,6 @@ export const firebaseConfig = {
   messagingSenderId: "464403147723",
   appId: "1:464403147723:web:fbc828a443720d65f1e44e"
 };
+
+// مفتاح الإشعارات (Web Push certificate) من Firebase ← Project settings ← Cloud Messaging
+export const vapidKey = "";

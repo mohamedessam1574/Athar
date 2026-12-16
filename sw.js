@@ -1,6 +1,6 @@
 // Service worker بتاع «أثر»: بيخلي التطبيق يفتح حتى لو النت ضعيف.
 // لما تعدّل أي ملف وترفعه، غيّر رقم النسخة هنا (v1 ← v2) عشان الكل ياخد التعديل.
-const CACHE = 'athar-v3';
+const CACHE = 'athar-v5';
 
 const SHELL = [
   './',
@@ -69,4 +69,31 @@ self.addEventListener('fetch', (e) => {
     );
   }
   // أي حاجة تانية (زي قاعدة البيانات نفسها) بتعدّي عادي من غير تدخل
+});
+
+// ---------------------------------------------------------------------
+//  إشعارات الجمعة: بتوصل من Firebase وبنعرضها هنا
+// ---------------------------------------------------------------------
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { const j = e.data ? e.data.json() : {}; d = j.data || j.notification || j; } catch {}
+  const title = d.title || 'أثر';
+  e.waitUntil(self.registration.showNotification(title, {
+    body: d.body || 'ادعي لحبايبك اللي سبقونا 🤍',
+    icon: './icons/icon-192.png',
+    badge: './icons/icon-192.png',
+    dir: 'rtl',
+    lang: 'ar',
+    tag: d.tag || 'athar',
+    data: { url: d.url || './' },
+  }));
+});
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const url = new URL((e.notification.data && e.notification.data.url) || './', self.location.href).href;
+  e.waitUntil(self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    for (const c of list) if (c.url === url && 'focus' in c) return c.focus();
+    return self.clients.openWindow(url);
+  }));
 });

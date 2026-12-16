@@ -25,10 +25,25 @@
 
   <link rel="preload" href="fonts/alexandria-arabic-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="preload" href="fonts/amiri-arabic-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin>
+  <link rel="preconnect" href="https://firestore.googleapis.com" crossorigin>
+  <script>
+    // في صفحة المتوفّى: نبدأ تحميل Firebase من أول لحظة، مع باقي الملفات
+    if (/[?&]p=/.test(location.search)) {
+      for (const f of ['firebase-app.js', 'firebase-firestore.js']) {
+        const l = document.createElement('link');
+        l.rel = 'modulepreload'; l.crossOrigin = 'anonymous';
+        l.href = 'https://www.gstatic.com/firebasejs/13.5.1/' + f;
+        document.head.appendChild(l);
+      }
+    }
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="modulepreload" href="app.js">
   <link rel="modulepreload" href="util.js">
   <link rel="modulepreload" href="store.js">
+  <link rel="modulepreload" href="data.js">
+  <link rel="modulepreload" href="firebase-config.js">
 </head>
 <body>
   <div id="app" aria-live="off">

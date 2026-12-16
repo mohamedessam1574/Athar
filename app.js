@@ -11,8 +11,12 @@ import {
 } from './util.js';
 import { JUZ, DHIKR, DUA, HADITH, IDEAS, SHORT_SURAHS, MILESTONES, I } from './data.js';
 import { CONFIGURED, getStore, juzState } from './store.js';
-import { openReader, closeReader } from './reader.js';
-import { drawCard, reminder, isApple, dayName } from './extras.js';
+// المصحف والكارت بيتحمّلوا لما حد يحتاجهم بس، عشان أول فتحة تبقى أسرع
+let readerMod = null;
+const reader = async () => (readerMod ||= await import('./reader.js'));
+const extras = () => import('./extras.js');
+const openReader = async (opts) => (await reader()).openReader(opts);
+const closeReader = (fromPop) => { if (readerMod) readerMod.closeReader(fromPop); };
 
 const MY_WHATSAPP = '201090552491';
 const MY_INSTAGRAM = 'xo_mohamed_essam';
@@ -100,6 +104,7 @@ function rememberPage({ id, name, own = false }) {
 function forgetPage(id) {
   ls.set('athar-pages', JSON.stringify(myPages().filter((p) => p.id !== id)));
   ls.del(`athar-key-${id}`);
+  ls.del(`athar-page-${id}`);
 }
 
 // تصغير الصورة لمربع ٤٨٠ بكسل عشان تتخزن في قاعدة البيانات ببلاش
@@ -269,8 +274,24 @@ function renderHome() {
     </form>
 
     <section class="mine" id="mine" hidden></section>
+
+    <form class="open-link" id="open-link" novalidate>
+      <label for="ol-in">معاك لينك صفحة؟ الصقه هنا</label>
+      <div class="linkbox">
+        <input type="text" id="ol-in" dir="ltr" placeholder="https://…?p=…" autocomplete="off">
+        <button class="btn ghost" type="submit">افتح</button>
+      </div>
+      <p class="form-err" id="ol-err" role="alert"></p>
+    </form>
   </main>
   ${footer()}`;
+
+  $('#open-link').addEventListener('submit', (e) => {
+    e.preventDefault();
+    const m = /[?&]p=([A-Za-z0-9]{6,24})/.exec($('#ol-in').value) || /^([A-Za-z0-9]{6,24})$/.exec($('#ol-in').value.trim());
+    if (!m) { $('#ol-err').textContent = 'ده مش لينك صفحة من «أثر». انسخ اللينك كامل وجرّب تاني.'; return; }
+    location.href = `?p=${m[1]}`;
+  });
 
   $$('.mark .arc').forEach((a) => {
     const j = +a.dataset.j;
@@ -391,8 +412,8 @@ async function findOwnerKey(id, page) {
       return candidate;
     }
   } catch {}
+  // مبنمسحش المفتاح المحفوظ أبداً لوحدنا: ممكن تكون بيانات الصفحة لسه قديمة شوية
   if (fromUrl) toast('لينك التعديل ده مش مظبوط', 4000);
-  else ls.del(`athar-key-${id}`);
   return null;
 }
 
@@ -403,16 +424,35 @@ async function renderMemorial(id) {
 
   app.innerHTML = `<main class="wrap boot"><div><div class="ring-wrap" style="width:120px">${ringSVG()}</div><p class="muted">جاري فتح الصفحة…</p></div></main>`;
 
+  // لو الصفحة اتفتحت قبل كده على الموبايل ده، بنعرضها على طول من النسخة المحفوظة،
+  // وبنجيب الجديد من Firebase في الخلفية
+  const cacheKey = `athar-page-${id}`;
+  const keep = (pg) => {
+    const { createdAt, editedAt, ...rest } = pg;   // التواريخ دي مش محتاجينها هنا
+    ls.set(cacheKey, JSON.stringify(rest));
+  };
+  let cached = null;
+  try { cached = JSON.parse(ls.get(cacheKey)); } catch {}
+
   let store, page;
   try {
     store = await getStore();
-    page = await withTimeout(store.getPage(id), 15000);
+    if (cached && cached.name) {
+      page = cached;
+      withTimeout(store.getPage(id), 20000).then((fresh) => {
+        if (!fresh) return;
+        if (fresh.deleted || fresh.en !== cached.en) { keep(fresh); renderMemorial(id); }
+      }).catch(() => {});
+    } else {
+      page = await withTimeout(store.getPage(id), 15000);
+    }
   } catch (e) {
     console.error(e);
     return renderMessage('مقدرناش نفتح الصفحة', problemText(e));
   }
-  if (!page) return renderMessage('الصفحة دي مش موجودة', 'يمكن اللينك ناقص حرف. اطلب من اللي بعته يبعته تاني.');
-  if (page.deleted) { forgetPage(id); return renderMessage('الصفحة دي اتمسحت', 'صاحب الصفحة مسحها. تقدر تعمل صفحة جديدة لحد عزيز عليك.'); }
+  if (!page) { ls.del(cacheKey); return renderMessage('الصفحة دي مش موجودة', 'يمكن اللينك ناقص حرف. اطلب من اللي بعته يبعته تاني.'); }
+  if (page.deleted) { ls.del(cacheKey); forgetPage(id); return renderMessage('الصفحة دي اتمسحت', 'صاحب الصفحة مسحها. تقدر تعمل صفحة جديدة لحد عزيز عليك.'); }
+  keep(page);
 
   let ownerKey = await findOwnerKey(id, page);
   rememberPage({ id, name: page.name });
@@ -534,8 +574,9 @@ async function renderMemorial(id) {
           <span class="dua-count" id="dua-count"></span>
         </div>
         <div class="remind">
-          <button class="btn ghost sm" type="button" data-remind="friday">${I.bell} فكّرني أدعي${g('له', 'لها')} كل جمعة</button>
-          ${page.died ? `<button class="btn ghost sm" type="button" data-remind="yearly">${I.bell} فكّرني بالذكرى السنوية</button>` : ''}
+          <button class="btn soft sm" type="button" id="push-btn">${I.bell} <span>إشعار كل جمعة أدعي${g('له', 'لها')} فيه</span></button>
+          <button class="btn ghost sm" type="button" data-remind="friday">كل جمعة في التقويم</button>
+          ${page.died ? `<button class="btn ghost sm" type="button" data-remind="yearly">الذكرى السنوية في التقويم</button>` : ''}
         </div>
 
         <div class="subsec msgs">
@@ -862,8 +903,9 @@ async function renderMemorial(id) {
   });
 
   // ------------------------------- التذكير
-  $$('[data-remind]').forEach((b) => b.addEventListener('click', () => {
+  $$('[data-remind]').forEach((b) => b.addEventListener('click', async () => {
     const kind = b.dataset.remind;
+    const { reminder, isApple, dayName } = await extras();
     const r = reminder(kind, page, url);
     const apple = isApple();
     const gBtn = `<a class="btn ${apple ? 'ghost' : 'primary'}" href="${esc(r.google)}" target="_blank" rel="noopener">ضيفه في Google Calendar</a>`;
@@ -877,6 +919,85 @@ async function renderMemorial(id) {
       <div class="stack">${apple ? aBtn + gBtn : gBtn + aBtn}</div>
       <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
   }));
+
+  // ------------------------------- إشعار الجمعة
+  const pushKey = `athar-push-${id}`;
+  const pushOn = () => ls.get(pushKey) === '1';
+  const paintPush = () => {
+    $('#push-btn span').textContent = pushOn() ? 'إشعار الجمعة شغّال ✓' : `إشعار كل جمعة أدعي${g('له', 'لها')} فيه`;
+  };
+  paintPush();
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document);
+  const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  const pushCapable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  $('#push-btn').addEventListener('click', () => {
+    if (pushOn()) {
+      openSheet(`
+        <h3 id="sheet-title">إشعار الجمعة شغّال</h3>
+        <p class="note">كل جمعة الضهر هيوصلك على الموبايل ده إشعار تدعي فيه لـ ${esc(page.name)}، ولما تدوس عليه هتفتح الصفحة.</p>
+        <div class="stack"><button class="btn ghost" type="button" id="push-off">وقّف الإشعار</button></div>
+        <p class="err" id="sheet-err" role="alert"></p>
+        <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
+      $('#push-off', sheet).addEventListener('click', async (e) => {
+        e.currentTarget.disabled = true;
+        try { await withTimeout(store.push(id, false), 20000); } catch (ex) { console.error(ex); }
+        ls.del(pushKey); paintPush(); sheet.close(); toast('اتوقف إشعار الجمعة');
+      });
+      return;
+    }
+    if (isIOS && !standalone) {
+      copyText(url);
+      openSheet(`
+        <h3 id="sheet-title">على الآيفون محتاج خطوة الأول</h3>
+        <p class="note">الآيفون بيبعت إشعارات للتطبيقات اللي على الشاشة الرئيسية بس:</p>
+        <ol class="steps">
+          <li>في سفاري، دوس زرار المشاركة (المربع اللي طالع منه سهم).</li>
+          <li>اختار <b>«إضافة إلى الشاشة الرئيسية»</b> وبعدين «إضافة».</li>
+          <li>افتح «أثر» من الأيقونة الجديدة، والصق لينك الصفحة في خانة «معاك لينك صفحة؟».</li>
+          <li>دوس الزرار ده تاني من جوه التطبيق.</li>
+        </ol>
+        <p class="note">نسخنالك لينك الصفحة، عشان تلصقه على طول.</p>
+        <div class="close-row"><button class="link" data-close type="button">تمام</button></div>`);
+      return;
+    }
+    if (!pushCapable) {
+      openSheet(`
+        <h3 id="sheet-title">المتصفح ده مش بيدعم الإشعارات</h3>
+        <p class="note">جرّب تفتح الصفحة من Chrome، أو استخدم «كل جمعة في التقويم».</p>
+        <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
+      return;
+    }
+    openSheet(`
+      <h3 id="sheet-title">إشعار كل جمعة</h3>
+      <p class="note">كل جمعة الضهر هيوصلك إشعار: «ادعي لـ ${esc(page.name)}»، ولما تدوس عليه تفتح الصفحة على طول.</p>
+      <p class="note">هيطلعلك سؤال «تسمح بالإشعارات؟»، دوس <b>سماح</b>.</p>
+      <div class="stack"><button class="btn primary" type="button" id="push-on" autofocus>${I.bell} فعّل الإشعار</button></div>
+      <p class="err" id="sheet-err" role="alert"></p>
+      <div class="close-row"><button class="link" data-close type="button">مش دلوقتي</button></div>`);
+    $('#push-on', sheet).addEventListener('click', async (e) => {
+      const b = e.currentTarget;
+      // لازم طلب الإذن يبقى أول حاجة بعد الدوسة على طول، وإلا الآيفون بيتجاهله
+      const permP = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
+      b.disabled = true; b.textContent = 'لحظة…';
+      try {
+        if ((await permP) !== 'granted') throw err('push-denied');
+        await withTimeout(store.push(id, true), 30000);
+        ls.set(pushKey, '1'); paintPush(); sheet.close();
+        toast('تمام! هيوصلك إشعار كل جمعة 🤍', 3500);
+      } catch (ex) {
+        console.error(ex);
+        $('#sheet-err').textContent = {
+          'push-denied': 'الإشعارات مقفولة. افتحها من إعدادات الموبايل للمتصفح أو لـ«أثر»، وجرّب تاني.',
+          'push-unsupported': 'المتصفح ده مش بيدعم الإشعارات. جرّب Chrome، أو استخدم التقويم.',
+          'push-config': 'الإشعارات لسه متفعّلتش في إعدادات التطبيق.',
+          'push-demo': 'الإشعارات بتشتغل بعد ربط Firebase بس.',
+          'push-token': 'مقدرناش نجهّز الإشعارات. جرّب تاني بعد شوية.',
+        }[ex.code] || problemText(ex);
+        b.disabled = false; b.innerHTML = `${I.bell} فعّل الإشعار`;
+      }
+    });
+  });
 
   // ------------------------------- دعوات العيلة
   let lastMsgAt = 0;
@@ -942,6 +1063,7 @@ async function renderMemorial(id) {
       btn.disabled = true; btn.textContent = 'بنحفظ…';
       try {
         await withTimeout(store.editPage(id, ownerKey, data), 20000);
+        ls.del(cacheKey);
         sheet.close();
         toast('اتحفظت التعديلات');
         renderMemorial(id);
@@ -978,6 +1100,7 @@ async function renderMemorial(id) {
       <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
     try {
       const done = Object.values(stats.juz || {}).filter((v) => v && v.s === 2).length;
+      const { drawCard } = await extras();
       const cv = await drawCard({ page: { ...page, initial }, url, done });
       const png = cv.toDataURL('image/png');
       $('#card-prev', sheet).innerHTML = `<img src="${png}" alt="كارت ${esc(page.name)} فيه كود QR">`;

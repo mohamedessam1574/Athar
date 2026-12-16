@@ -77,6 +77,22 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ---------------------------------------------------------------
+    //  اشتراكات إشعارات الجمعة: محدش يقدر يقراها غير كود GitHub (بمفتاح الخدمة).
+    //  اسم المستند = hash التوكن، فمحدش يقدر يعدّل اشتراك حد تاني.
+    // ---------------------------------------------------------------
+    match /pushSubs/{subId} {
+      allow get, list: if false;
+      allow create, update: if subId.matches('^[0-9a-f]{64}$')
+        && request.resource.data.keys().hasOnly(['token', 'pages', 't'])
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 20 && request.resource.data.token.size() < 1000
+        && hashing.sha256(request.resource.data.token).toHexString().lower() == subId
+        && request.resource.data.pages is list && request.resource.data.pages.size() <= 30
+        && request.resource.data.t == request.time;
+      allow delete: if false;
+    }
+
     function validId(id) {
       return id.matches('^[A-Za-z0-9]{6,24}$');
     }
