@@ -1,0 +1,36 @@
+name: إشعار الجمعة
+
+on:
+  schedule:
+    - cron: '0 11 * * 5'      # كل جمعة 11:00 UTC = ١ الضهر شتاءً أو ٢ صيفاً بتوقيت مصر (بعد صلاة الجمعة)
+  workflow_dispatch:          # زرار «Run workflow» عشان تجرّب بإيدك
+
+permissions:
+  contents: write             # عشان سطر «فضل شغّال» تحت
+
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - name: تجهيز
+        run: npm install --no-save --no-package-lock firebase-admin@14
+      - name: ابعت الإشعارات
+        run: node scripts/send-friday.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          SITE_URL: https://mohamedessam1574.github.io/Athar/
+      # GitHub بيوقف المواعيد التلقائية لو الريبو فضل ٦٠ يوم من غير تعديل،
+      # فبنسجّل سطر صغير كل جمعة عشان يفضل شغّال.
+      - name: فضل شغّال
+        if: github.event_name == 'schedule'
+        run: |
+          date -u > .github/last-friday.txt
+          git config user.name "athar-bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add .github/last-friday.txt
+          git commit -m "جمعة مباركة" || true
+          git push || true
