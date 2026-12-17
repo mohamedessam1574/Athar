@@ -609,11 +609,11 @@ async function renderMemorial(id) {
       </section>
 
       <section class="sec" id="azkar" aria-labelledby="h-azkar">
-        <h2 id="h-azkar">أذكار الصباح والمسا</h2>
+        <h2 id="h-azkar">أذكار الصباح والمساء</h2>
         <p class="sub">كل ذكر وجنبه عدّاد، دوس عليه كل ما تقوله. العدّاد على موبايلك انت بس، وبيبدأ من جديد كل يوم.</p>
         <div class="az-cards">
           <button class="az-card" type="button" data-az="m"><span class="az-name">أذكار الصباح</span><span class="az-p" id="az-p-m">&nbsp;</span></button>
-          <button class="az-card" type="button" data-az="e"><span class="az-name">أذكار المسا</span><span class="az-p" id="az-p-e">&nbsp;</span></button>
+          <button class="az-card" type="button" data-az="e"><span class="az-name">أذكار المساء</span><span class="az-p" id="az-p-e">&nbsp;</span></button>
         </div>
       </section>
 
