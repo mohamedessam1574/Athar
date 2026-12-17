@@ -65,8 +65,9 @@
   --f-text: "Amiri", "Noto Naskh Arabic", "Traditional Arabic", serif;
   color-scheme: light dark;
 }
+/* الوضع الليلي: مع الموبايل تلقائي، إلا لو الزائر اختار من الزرار */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --stone: #0F1815;
     --paper: #17231F;
     --ink: #E2EAE4;
@@ -82,6 +83,23 @@
     --danger: #F2B8B5;
   }
 }
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --stone: #0F1815;
+  --paper: #17231F;
+  --ink: #E2EAE4;
+  --muted: #98A9A1;
+  --line: #2A3934;
+  --basil: #83BDA3;
+  --basil-ink: #9ACDB6;
+  --basil-soft: #1E3A30;
+  --on-basil: #0F1815;
+  --brass: #D4A95E;
+  --brass-ink: #E3C083;
+  --brass-soft: #3A2F1C;
+  --danger: #F2B8B5;
+}
+:root[data-theme="light"] { color-scheme: light; }
 
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; scroll-behavior: smooth; scroll-padding-top: 64px; font-size: calc(100% * var(--scale, 1)); }
@@ -479,6 +497,17 @@ html.reading .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .surah-card p { margin: 0 0 .5rem; font-size: .88rem; color: var(--muted); }
 .sc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
 .sc-actions .btn { padding-inline: .4em; font-size: .86rem; min-height: 40px; }
+
+/* سورة الكهف يوم الجمعة */
+.kahf {
+  margin-top: 2rem; padding: 1rem 1.1rem; border-radius: 16px;
+  background: var(--brass-soft); color: var(--brass-ink);
+  display: flex; align-items: center; justify-content: space-between; gap: .8rem; flex-wrap: wrap;
+}
+.kahf[hidden] { display: none; }
+.kahf p { margin: 0; line-height: 1.7; }
+.kahf b { font-family: var(--f-text); font-size: 1.25rem; font-weight: 700; }
+.kahf .btn svg { width: 1.05em; height: 1.05em; fill: none; }
 
 /* الأذكار */
 .az-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

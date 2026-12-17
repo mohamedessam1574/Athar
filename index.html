@@ -38,6 +38,10 @@
       }
     }
   </script>
+  <script>
+    // الوضع اللي الزائر اختاره، قبل ما الصفحة ترسم عشان ماتنورش ثانية
+    try { var t = localStorage.getItem('athar-theme'); if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t; } catch (e) {}
+  </script>
   <link rel="stylesheet" href="style.css">
   <link rel="modulepreload" href="app.js">
   <link rel="modulepreload" href="util.js">

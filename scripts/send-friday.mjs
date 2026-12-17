@@ -32,13 +32,12 @@ for (const d of subs.docs) {
   for (const id of [...new Set(ids)].slice(0, 30)) {
     const p = await pageOf(id);
     if (!p) continue;
-    const f = p.gender === 'f';
     messages.push({
       token,
       data: {
         title: 'جمعة مباركة 🤍',
-        body: `ادعي لـ ${p.name} النهارده، واقرا ولو سورة صغيرة ${f ? 'لروحها' : 'لروحه'}.`,
-        url: `${SITE}?p=${id}`,
+        body: `اقرا سورة الكهف النهارده، وادعي لـ ${p.name} في ساعة الإجابة.`,
+        url: `${SITE}?p=${id}#kahf`,
         tag: `athar-${id}`,
       },
       webpush: { headers: { Urgency: 'high', TTL: String(8 * 3600) } },

@@ -51,7 +51,7 @@ function ringArcs(ctx, cx, cy, r, w, done) {
   }
 }
 
-/** بيرسم كارت ١٠٨٠×١٣٥٠ فيه الاسم والصورة وكود QR، ويرجّع canvas */
+/** بيرسم كارت ١٠٨٠×١٣٥٠ فيه الاسم والصورة والدعاء وكود QR، ويرجّع canvas */
 export async function drawCard({ page, url, done = new Set() }) {
   await Promise.all([
     document.fonts.load('700 80px Amiri'), document.fonts.load('400 40px Amiri'),
@@ -97,13 +97,24 @@ export async function drawCard({ page, url, done = new Set() }) {
   ctx.font = '400 46px Amiri';
   ctx.fillText(g('رحمه الله', 'رحمها الله'), cx, 760);
 
+  // الدعاء: أول جملة من دعاء الصفحة، ولو طويلة نكتب دعاء قصير
+  const def = g('اللَّهُمَّ اغْفِرْ لَهُ وَارْحَمْهُ', 'اللَّهُمَّ اغْفِرْ لَهَا وَارْحَمْهَا');
+  const first = String(page.dua || '').split(/[،,.\n]/)[0].trim();
+  let duaLine = first && first.length <= 48 ? first : def;
+  ctx.fillStyle = C.basilInk;
+  let ds = 42;
+  ctx.font = `400 ${ds}px Amiri`;
+  while (ctx.measureText(`«${duaLine}»`).width > W - 160 && ds > 30) { ds -= 2; ctx.font = `400 ${ds}px Amiri`; }
+  if (ctx.measureText(`«${duaLine}»`).width > W - 160) duaLine = def;
+  ctx.fillText(`«${duaLine}»`, cx, 828);
+
   // QR
   const qr = qrcode(0, 'M');
   qr.addData(url);
   qr.make();
   const n = qr.getModuleCount();
-  const box = 300, cell = Math.floor(box / (n + 4)), qs = cell * (n + 4);
-  const qx = cx - qs / 2, qy = 815;
+  const box = 270, cell = Math.floor(box / (n + 4)), qs = cell * (n + 4);
+  const qx = cx - qs / 2, qy = 872;
   ctx.fillStyle = '#FFFFFF';
   ctx.beginPath();
   ctx.roundRect ? ctx.roundRect(qx - 10, qy - 10, qs + 20, qs + 20, 26) : ctx.rect(qx - 10, qy - 10, qs + 20, qs + 20);
@@ -153,7 +164,7 @@ export function reminder(kind, page, url) {
   const end = new Date(start.getTime() + 15 * 60000);
   const title = kind === 'friday' ? `ادعي لـ ${page.name}` : `الذكرى السنوية لـ ${page.name}`;
   const details = kind === 'friday'
-    ? `يوم الجمعة: ادعي ${g('له', 'لها')} واقرا ولو سورة صغيرة.\n${url}`
+    ? `يوم الجمعة: اقرا سورة الكهف، وادعي ${g('له', 'لها')} في ساعة الإجابة.\n${url}`
     : `ادعي ${g('له', 'لها')} وشارك في الختمة.\n${url}`;
   const rule = kind === 'friday' ? 'RRULE:FREQ=WEEKLY;BYDAY=FR' : 'RRULE:FREQ=YEARLY';
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone || 'Africa/Cairo';

@@ -41,10 +41,42 @@ document.addEventListener('click', (e) => {
   toast(i === SCALES.length - 1 ? 'ده أكبر حجم' : i === 0 ? 'ده أصغر حجم' : 'اتغيّر حجم الخط', 1200);
 });
 const sizeButtons = () => `
-  <div class="sizes" role="group" aria-label="حجم الخط">
+  <div class="sizes" role="group" aria-label="الشكل وحجم الخط">
+    <button class="icon-btn" type="button" data-theme-toggle aria-label="${isDark() ? 'الوضع الفاتح' : 'الوضع الليلي'}">${isDark() ? I.sun : I.moon}</button>
     <button class="icon-btn" type="button" data-scale="-1" aria-label="صغّر الخط">أ−</button>
     <button class="icon-btn" type="button" data-scale="1" aria-label="كبّر الخط">أ+</button>
   </div>`;
+
+// ---------------------------------------------------------------------
+//  الوضع الليلي: تلقائي مع الموبايل، أو اللي الزائر يختاره بالزرار
+// ---------------------------------------------------------------------
+const sysDark = matchMedia('(prefers-color-scheme: dark)');
+const isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark';
+function applyTheme() {
+  const t = ls.get('athar-theme');
+  if (t === 'dark' || t === 'light') document.documentElement.dataset.theme = t;
+  else delete document.documentElement.dataset.theme;
+  const dark = isDark();
+  $$('meta[name="theme-color"]').forEach((m) => { m.content = dark ? '#101A17' : '#E8ECE6'; });
+  $$('[data-theme-toggle]').forEach((b) => {
+    b.innerHTML = dark ? I.sun : I.moon;
+    b.setAttribute('aria-label', dark ? 'الوضع الفاتح' : 'الوضع الليلي');
+  });
+}
+applyTheme();
+if (sysDark.addEventListener) sysDark.addEventListener('change', applyTheme);
+document.addEventListener('click', (e) => {
+  if (!e.target.closest('[data-theme-toggle]')) return;
+  const want = isDark() ? 'light' : 'dark';
+  // لو اختار نفس شكل الموبايل، نرجع للتلقائي
+  if (want === (sysDark.matches ? 'dark' : 'light')) ls.del('athar-theme');
+  else ls.set('athar-theme', want);
+  applyTheme();
+  toast(want === 'dark' ? 'الوضع الليلي' : 'الوضع الفاتح', 1200);
+});
+
+// من مغرب الخميس لآخر يوم الجمعة
+const isKahfTime = () => { const d = new Date(); return d.getDay() === 5 || (d.getDay() === 4 && d.getHours() >= 17); };
 
 // ---------------------------------------------------------------------
 //  أجزاء مشتركة
@@ -510,6 +542,11 @@ async function renderMemorial(id) {
     </nav>
 
     <div class="wrap">
+      <aside class="kahf" id="kahf" ${isKahfTime() ? '' : 'hidden'}>
+        <p><b>جمعة مباركة 🤍</b><br>اقرا سورة الكهف النهارده، وادعي لـ${esc(page.name)} في ساعة الإجابة.</p>
+        <button class="btn primary sm" type="button" id="kahf-read">${I.read} اقرا سورة الكهف</button>
+      </aside>
+
       <section class="sec" id="khatma" aria-labelledby="h-khatma">
         <h2 id="h-khatma">ختمة قرآن جماعية</h2>
         <p class="sub" id="khatma-sub"></p>
@@ -904,6 +941,13 @@ async function renderMemorial(id) {
   addEventListener('pagehide', flush);
   cleanup.push(() => { flush(); document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', flush); });
 
+  // ------------------------------- سورة الكهف يوم الجمعة
+  $('#kahf-read').addEventListener('click', () => openReader({ surah: 18 }));
+  if (location.hash === '#kahf') { // جاي من إشعار الجمعة
+    $('#kahf').hidden = false;
+    requestAnimationFrame(() => $('#kahf').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
+
   // ------------------------------- الأذكار
   async function paintAzkar() {
     const { progress, nowPeriod } = await azkar();
@@ -948,7 +992,7 @@ async function renderMemorial(id) {
     openSheet(`
       <h3 id="sheet-title">${kind === 'friday' ? 'تذكير كل جمعة' : 'تذكير بالذكرى السنوية'}</h3>
       <p class="note">${kind === 'friday'
-        ? `هيتضاف في تقويم موبايلك تذكير كل جمعة الضهر: «ادعي لـ ${esc(page.name)}»، ومعاه لينك الصفحة.`
+        ? `هيتضاف في تقويم موبايلك تذكير كل جمعة الضهر يفكّرك تقرا سورة الكهف وتدعي لـ ${esc(page.name)}، ومعاه لينك الصفحة.`
         : `هيتضاف تذكير كل سنة يوم ${esc(gregText(parseDay(page.died)).replace(/\s\S+$/, ''))}، ومعاه لينك الصفحة.`}</p>
       <p class="note">أول تذكير: ${esc(dayName(r.when))}</p>
       <div class="stack">${apple ? aBtn + gBtn : gBtn + aBtn}</div>
@@ -979,7 +1023,7 @@ async function renderMemorial(id) {
     if (pushOn()) {
       openSheet(`
         <h3 id="sheet-title">إشعار الجمعة شغّال</h3>
-        <p class="note">كل جمعة الضهر هيوصلك على الموبايل ده إشعار تدعي فيه لـ ${esc(page.name)}، ولما تدوس عليه هتفتح الصفحة.</p>
+        <p class="note">كل جمعة الضهر هيوصلك على الموبايل ده إشعار يفكّرك تقرا سورة الكهف وتدعي لـ ${esc(page.name)}، ولما تدوس عليه هتفتح الصفحة.</p>
         <div class="stack"><button class="btn ghost" type="button" id="push-off">وقّف الإشعار</button></div>
         <p class="err" id="sheet-err" role="alert"></p>
         <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
@@ -1014,7 +1058,7 @@ async function renderMemorial(id) {
     }
     openSheet(`
       <h3 id="sheet-title">إشعار كل جمعة</h3>
-      <p class="note">كل جمعة الضهر هيوصلك إشعار: «ادعي لـ ${esc(page.name)}»، ولما تدوس عليه تفتح الصفحة على طول.</p>
+      <p class="note">كل جمعة الضهر هيوصلك إشعار يفكّرك تقرا سورة الكهف وتدعي لـ ${esc(page.name)}، ولما تدوس عليه تفتح الصفحة على طول.</p>
       <p class="note">هيطلعلك سؤال «تسمح بالإشعارات؟»، دوس <b>سماح</b>.</p>
       <div class="stack"><button class="btn primary" type="button" id="push-on" autofocus>${I.bell} فعّل الإشعار</button></div>
       <p class="err" id="sheet-err" role="alert"></p>
