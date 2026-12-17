@@ -1,62 +1,176 @@
 // =====================================================================
-//  بيبعت إشعار الجمعة لكل اللي فعّلوه. بيشتغل لوحده من GitHub Actions.
+//  إشعارات «أثر». بتشتغل لوحدها من GitHub Actions.
 //  محتاج سر FIREBASE_SERVICE_ACCOUNT في إعدادات الريبو (مش في الملفات!).
+//
+//  MODE=friday   إشعار الجمعة + ملخص الأسبوع لكل صفحة (كل جمعة)
+//  MODE=special  تذكير يوم عرفة وأول العشر الأواخر (كل يوم الصبح، وبيخرج لو مفيش مناسبة)
+//  MODE=news     رسالة واحدة لكل موبايل عن الجديد في التطبيق (بإيدك بس من Run workflow)
 // =====================================================================
-import { initializeApp, cert } from 'firebase-admin/app';
-import { getFirestore } from 'firebase-admin/firestore';
-import { getMessaging } from 'firebase-admin/messaging';
 
-const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
-if (!raw) { console.error('FIREBASE_SERVICE_ACCOUNT مش موجود في Secrets'); process.exit(1); }
+const MODE = process.env.MODE || 'friday';
 const SITE = (process.env.SITE_URL || 'https://mohamedessam1574.github.io/Athar/').replace(/\/?$/, '/');
 
-initializeApp({ credential: cert(JSON.parse(raw)) });
-const db = getFirestore();
-const fcm = getMessaging();
-
-const subs = await db.collection('pushSubs').get();
-const pages = new Map();
-async function pageOf(id) {
-  if (!pages.has(id)) {
-    const s = await db.doc(`pages/${id}`).get();
-    pages.set(id, s.exists && !s.data().deleted ? s.data() : null);
-  }
-  return pages.get(id);
+// ------------------------------- التاريخ الهجري (أم القرى، زي التطبيق)
+export function hijriOf(date) {
+  const p = new Intl.DateTimeFormat('en-u-ca-islamic-umalqura-nu-latn', { day: 'numeric', month: 'numeric', timeZone: 'Africa/Cairo' })
+    .formatToParts(date);
+  return { m: +p.find((x) => x.type === 'month').value, d: +p.find((x) => x.type === 'day').value };
+}
+export function specialOf(h) {
+  if (h.m === 12 && h.d === 9) return 'arafah';
+  if (h.m === 9 && h.d === 20) return 'ten';
+  return null;
 }
 
-const messages = [];
-const owners = [];
-for (const d of subs.docs) {
-  const { token, pages: ids = [] } = d.data();
-  if (!token) continue;
-  for (const id of [...new Set(ids)].slice(0, 30)) {
-    const p = await pageOf(id);
-    if (!p) continue;
-    messages.push({
-      token,
-      data: {
-        title: 'جمعة مباركة 🤍',
-        body: `اقرا سورة الكهف النهارده، وادعي لـ ${p.name} في ساعة الإجابة.`,
-        url: `${SITE}?p=${id}#kahf`,
-        tag: `athar-${id}`,
-      },
-      webpush: { headers: { Urgency: 'high', TTL: String(8 * 3600) } },
+// ------------------------------- أرقام وكلام عربي
+const ar = (n) => Number(n).toLocaleString('ar-EG');
+function count(n, [one, two, few, many]) {
+  if (n === 1) return one;
+  if (n === 2) return two;
+  if (n >= 3 && n <= 10) return `${ar(n)} ${few}`;
+  return `${ar(n)} ${many}`;
+}
+const g = (p, m, f) => (p.gender === 'f' ? f : m);
+
+// ------------------------------- ملخص الأسبوع
+// بنحفظ لكل صفحة نسخة من الأرقام في digest/{id} (محدش يقدر يقراها أو يكتبها غير الكود ده)،
+// والجمعة اللي بعدها بنطرح عشان نعرف اللي حصل في الأسبوع.
+export function totals(s = {}) {
+  const done = Object.values(s.juz || {}).filter((v) => v && v.s === 2).length;
+  return {
+    juz: (s.khatmas || 0) * 30 + done,
+    tasbeeh: s.tasbeeh || 0,
+    duas: s.duas || 0,
+    sadaqa: s.sadaqa || 0,
+  };
+}
+export function weekLine(p, now, before) {
+  if (!before) return '';
+  const d = (k) => now[k] - (before[k] || 0);
+  const times = ['مرة', 'مرتين', 'مرات', 'مرة'];
+  const parts = [];
+  if (d('juz') > 0) parts.push(`اتقرا ${count(d('juz'), ['جزء', 'جزئين', 'أجزاء', 'جزء'])}`);
+  if (d('tasbeeh') > 0) parts.push(`اتسبّح ${count(d('tasbeeh'), times)}`);
+  if (d('duas') > 0) parts.push(`اتدعى ${g(p, 'له', 'لها')} ${count(d('duas'), times)}`);
+  if (d('sadaqa') > 0) parts.push(`اتصدّقوا ${g(p, 'عنه', 'عنها')} ${count(d('sadaqa'), times)}`);
+  if (!parts.length) return '';
+  const last = parts.pop();
+  return `\nالأسبوع ده ${parts.length ? `${parts.join('، ')}، و${last}` : last} 🤍`;
+}
+
+export const NEWS = {
+  title: '✨ الجديد في أثر',
+  body: [
+    '📖 ختمة بميعاد زي الأربعين',
+    '🌅 أذكار الصباح والمساء',
+    '💚 زرار «اتصدقت عنه»',
+    '🤲 أدعية مأثورة أكتر',
+    '🕋 تذكير يوم عرفة والعشر الأواخر',
+  ].join('\n'),
+};
+
+// ------------------------------- التشغيل
+if (process.env.ATHAR_TEST !== '1') await main();
+
+async function main() {
+  let special = null;
+  if (MODE === 'special') {
+    const h = hijriOf(new Date());
+    special = specialOf(h);
+    if (!special) { console.log(`النهارده ${h.d}/${h.m} هجري، مفيش مناسبة`); return; }
+  }
+
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
+  if (!raw) { console.error('FIREBASE_SERVICE_ACCOUNT مش موجود في Secrets'); process.exit(1); }
+
+  const { initializeApp, cert } = await import('firebase-admin/app');
+  const { getFirestore } = await import('firebase-admin/firestore');
+  const { getMessaging } = await import('firebase-admin/messaging');
+  initializeApp({ credential: cert(JSON.parse(raw)) });
+  const db = getFirestore();
+  const fcm = getMessaging();
+
+  const subs = await db.collection('pushSubs').get();
+  const pages = new Map();
+  async function pageOf(id) {
+    if (!pages.has(id)) {
+      const s = await db.doc(`pages/${id}`).get();
+      pages.set(id, s.exists && !s.data().deleted ? s.data() : null);
+    }
+    return pages.get(id);
+  }
+
+  // ملخص كل صفحة بيتحسب مرة واحدة، حتى لو كذا حد مشترك فيها
+  const weekly = new Map();
+  async function weekOf(id, p) {
+    if (!weekly.has(id)) {
+      const [st, dg] = await Promise.all([db.doc(`stats/${id}`).get(), db.doc(`digest/${id}`).get()]);
+      const now = totals(st.exists ? st.data() : {});
+      weekly.set(id, weekLine(p, now, dg.exists ? dg.data() : null));
+      await db.doc(`digest/${id}`).set({ ...now, t: new Date() });
+    }
+    return weekly.get(id);
+  }
+
+  const messages = [];
+  const owners = [];
+  const push = (token, ref, data) => {
+    messages.push({ token, data, webpush: { headers: { Urgency: 'high', TTL: String(8 * 3600) } } });
+    owners.push(ref);
+  };
+
+  for (const d of subs.docs) {
+    const { token, pages: ids = [] } = d.data();
+    if (!token) continue;
+    const list = [...new Set(ids)].slice(0, 30);
+
+    if (MODE === 'news') {                       // رسالة واحدة بس لكل موبايل
+      let first = null;
+      for (const id of list) { if (await pageOf(id)) { first = id; break; } }
+      push(token, d.ref, { ...NEWS, url: first ? `${SITE}?p=${first}` : SITE, tag: 'athar-news' });
+      continue;
+    }
+
+    for (const id of list) {
+      const p = await pageOf(id);
+      if (!p) continue;
+      if (MODE === 'friday') {
+        push(token, d.ref, {
+          title: 'جمعة مباركة 🤍',
+          body: `اقرا سورة الكهف النهارده، وادعي لـ ${p.name} في ساعة الإجابة.${await weekOf(id, p)}`,
+          url: `${SITE}?p=${id}#kahf`,
+          tag: `athar-${id}`,
+        });
+      } else if (special === 'arafah') {
+        push(token, d.ref, {
+          title: 'يوم عرفة 🤍',
+          body: `خير الدعاء دعاء يوم عرفة. ادعي لـ ${p.name} النهارده.`,
+          url: `${SITE}?p=${id}#special`,
+          tag: `athar-${id}`,
+        });
+      } else if (special === 'ten') {
+        push(token, d.ref, {
+          title: 'العشر الأواخر 🤍',
+          body: `الليلة أول ليالي العشر الأواخر. ادعي لـ ${p.name} فيها، يمكن توافق ليلة القدر.`,
+          url: `${SITE}?p=${id}#special`,
+          tag: `athar-${id}`,
+        });
+      }
+    }
+  }
+
+  let sent = 0, removed = 0, failed = 0;
+  const dead = new Set();
+  for (let i = 0; i < messages.length; i += 500) {
+    const res = await fcm.sendEach(messages.slice(i, i + 500));
+    res.responses.forEach((r, k) => {
+      if (r.success) { sent++; return; }
+      const code = r.error && r.error.code;
+      if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
+        dead.add(owners[i + k]);
+      } else { failed++; console.error(code, r.error && r.error.message); }
     });
-    owners.push(d.ref);
   }
+  for (const ref of dead) { await ref.delete().catch(() => {}); removed++; }
+  console.log(`${MODE}${special ? ` (${special})` : ''} · اشتراكات: ${subs.size} · اتبعت: ${sent} · اتمسح (موبايلات قديمة): ${removed} · فشل: ${failed}`);
 }
-
-let sent = 0, removed = 0, failed = 0;
-const dead = new Set();
-for (let i = 0; i < messages.length; i += 500) {
-  const res = await fcm.sendEach(messages.slice(i, i + 500));
-  res.responses.forEach((r, k) => {
-    if (r.success) { sent++; return; }
-    const code = r.error && r.error.code;
-    if (code === 'messaging/registration-token-not-registered' || code === 'messaging/invalid-registration-token') {
-      dead.add(owners[i + k]);
-    } else { failed++; console.error(code, r.error && r.error.message); }
-  });
-}
-for (const ref of dead) { await ref.delete().catch(() => {}); removed++; }
-console.log(`اشتراكات: ${subs.size} · اتبعت: ${sent} · اتمسح (موبايلات قديمة): ${removed} · فشل: ${failed}`);

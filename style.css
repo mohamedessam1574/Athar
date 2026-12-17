@@ -509,6 +509,52 @@ html.reading .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .kahf b { font-family: var(--f-text); font-size: 1.25rem; font-weight: 700; }
 .kahf .btn svg { width: 1.05em; height: 1.05em; fill: none; }
 
+/* الجديد في أثر */
+.news {
+  margin-top: 2rem; padding: 1.3rem 1.2rem 1.2rem; border-radius: 20px;
+  background: linear-gradient(160deg, var(--basil) 0%, var(--basil-ink) 100%); color: var(--on-basil);
+  box-shadow: 0 10px 30px -12px rgba(31, 69, 55, .55);
+}
+.news-tag {
+  display: inline-block; margin: 0 0 .5rem; padding: .15rem .7rem; border-radius: 99px;
+  background: rgba(255, 255, 255, .2); color: inherit; font-size: .78rem; font-weight: 600;
+}
+.news h2 { margin: 0 0 .9rem; font-family: var(--f-text); font-size: 1.55rem; font-weight: 700; line-height: 1.3; }
+.news ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .55rem; }
+.news li {
+  display: grid; grid-template-columns: 2.6rem 1fr; gap: .75rem; align-items: center;
+  padding: .6rem .7rem; border-radius: 14px; background: rgba(255, 255, 255, .1);
+}
+.news-e { width: 2.6rem; height: 2.6rem; border-radius: 12px; background: rgba(255, 255, 255, .16); display: grid; place-items: center; font-size: 1.35rem; }
+.news li b { display: block; font-size: 1rem; font-weight: 600; line-height: 1.5; }
+.news li span:not(.news-e) { display: block; font-size: .86rem; line-height: 1.6; opacity: .85; }
+.news-own { margin: .8rem 0 0; padding: .55rem .7rem; border-radius: 12px; background: rgba(176, 132, 58, .3); font-size: .9rem; line-height: 1.6; }
+.news-btn { width: 100%; margin-top: 1rem; background: var(--on-basil); color: var(--basil-ink); font-weight: 600; }
+.special + .kahf, .news + .kahf { margin-top: .8rem; }
+.news + .special { margin-top: .8rem; }
+
+/* ميعاد الختمة */
+.khatma-goal {
+  margin: -.2rem 0 1.1rem; padding: .7rem .9rem; border-radius: 12px;
+  background: var(--brass-soft); color: var(--brass-ink); line-height: 1.8;
+}
+.khatma-goal[hidden] { display: none; }
+
+/* أدعية تانية */
+.more-duas { display: inline-flex; align-items: center; gap: .35em; margin: -.6rem 0 1.2rem; }
+.more-duas svg { width: 1.1em; height: 1.1em; fill: none; }
+.more-list { list-style: none; margin: 0; padding: 0; }
+.more-list li { padding: .9rem 0; border-top: 1px solid var(--line); }
+.more-list .md-t { margin: 0 0 .4rem; line-height: 1.9; font-size: 1.05rem; }
+.more-list .md-q { margin: 0 0 .4rem; line-height: 2.1; font-size: 1.35rem; font-family: "Amiri Quran", var(--f-text); }
+.md-row { display: flex; align-items: center; justify-content: space-between; gap: .6rem; }
+.md-row .src { margin: 0; }
+.md-row .btn svg { width: 1.05em; height: 1.05em; fill: none; }
+
+/* اتصدقت عنه */
+.sadaqa-box { margin-top: 1.4rem; }
+.sadaqa-box p { margin: 0 0 .8rem; color: var(--muted); line-height: 1.8; }
+
 /* الأذكار */
 .az-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .az-card {

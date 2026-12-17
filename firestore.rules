@@ -20,7 +20,7 @@ service cloud.firestore {
 
       allow create: if validId(pageId)
         && request.resource.data.keys().hasAll(['name', 'gender', 'photo', 'dua', 'by', 'died', 'eh', 'en', 'deleted', 'createdAt'])
-        && request.resource.data.keys().hasOnly(['name', 'gender', 'photo', 'dua', 'by', 'died', 'eh', 'en', 'deleted', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['name', 'gender', 'photo', 'dua', 'by', 'died', 'goal', 'eh', 'en', 'deleted', 'createdAt'])
         && validPage(request.resource.data)
         && request.resource.data.eh.matches('^[0-9a-f]{64}$')
         && request.resource.data.en is int
@@ -29,7 +29,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
 
       allow update: if request.resource.data.diff(resource.data).affectedKeys()
-            .hasOnly(['name', 'gender', 'photo', 'dua', 'by', 'died', 'eh', 'en', 'deleted', 'editedAt'])
+            .hasOnly(['name', 'gender', 'photo', 'dua', 'by', 'died', 'goal', 'eh', 'en', 'deleted', 'editedAt'])
         && validPage(request.resource.data)
         && request.resource.data.en is int
         && request.resource.data.en == resource.data.en - 1
@@ -95,6 +95,8 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // digest (ملخص الأسبوع) مفيهوش قاعدة، يعني محدش يقدر يقراه أو يكتبه غير كود GitHub.
+
     function validId(id) {
       return id.matches('^[A-Za-z0-9]{6,24}$');
     }
@@ -105,7 +107,9 @@ service cloud.firestore {
         && d.photo is string && d.photo.size() <= 300000
         && d.dua is string && d.dua.size() <= 1500
         && d.by is string && d.by.size() <= 60
-        && d.died is string && (d.died == '' || d.died.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'));
+        && d.died is string && (d.died == '' || d.died.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))
+        // ميعاد الختمة (اختياري)، زي الأربعين
+        && (!('goal' in d) || (d.goal is string && (d.goal == '' || d.goal.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$'))));
     }
 
     function surahStep(os, ns, k) {
@@ -131,37 +135,43 @@ service cloud.firestore {
         && m[k].n is string && m[k].n.size() <= 40
         && m[k].get('d', '') is string && m[k].get('d', '').size() <= 64);
     }
-    function allJuzOk(m) {
-      return juzOk(m, '1')
-        && juzOk(m, '2')
-        && juzOk(m, '3')
-        && juzOk(m, '4')
-        && juzOk(m, '5')
-        && juzOk(m, '6')
-        && juzOk(m, '7')
-        && juzOk(m, '8')
-        && juzOk(m, '9')
-        && juzOk(m, '10')
-        && juzOk(m, '11')
-        && juzOk(m, '12')
-        && juzOk(m, '13')
-        && juzOk(m, '14')
-        && juzOk(m, '15')
-        && juzOk(m, '16')
-        && juzOk(m, '17')
-        && juzOk(m, '18')
-        && juzOk(m, '19')
-        && juzOk(m, '20')
-        && juzOk(m, '21')
-        && juzOk(m, '22')
-        && juzOk(m, '23')
-        && juzOk(m, '24')
-        && juzOk(m, '25')
-        && juzOk(m, '26')
-        && juzOk(m, '27')
-        && juzOk(m, '28')
-        && juzOk(m, '29')
-        && juzOk(m, '30');
+    // بنفحص بس الجزء اللي اتغيّر (لو فحصنا الثلاثين كل مرة بنعدّي حد الـ ١٠٠٠ عملية لما الختمة تتملا)
+    function changedOk(m, jc, k) {
+      return !(k in jc) || juzOk(m, k);
+    }
+    function oneJuzChange(o, n) {
+      let jc = n.diff(o).affectedKeys();
+      return jc.size() <= 1
+        && changedOk(n, jc, '1')
+        && changedOk(n, jc, '2')
+        && changedOk(n, jc, '3')
+        && changedOk(n, jc, '4')
+        && changedOk(n, jc, '5')
+        && changedOk(n, jc, '6')
+        && changedOk(n, jc, '7')
+        && changedOk(n, jc, '8')
+        && changedOk(n, jc, '9')
+        && changedOk(n, jc, '10')
+        && changedOk(n, jc, '11')
+        && changedOk(n, jc, '12')
+        && changedOk(n, jc, '13')
+        && changedOk(n, jc, '14')
+        && changedOk(n, jc, '15')
+        && changedOk(n, jc, '16')
+        && changedOk(n, jc, '17')
+        && changedOk(n, jc, '18')
+        && changedOk(n, jc, '19')
+        && changedOk(n, jc, '20')
+        && changedOk(n, jc, '21')
+        && changedOk(n, jc, '22')
+        && changedOk(n, jc, '23')
+        && changedOk(n, jc, '24')
+        && changedOk(n, jc, '25')
+        && changedOk(n, jc, '26')
+        && changedOk(n, jc, '27')
+        && changedOk(n, jc, '28')
+        && changedOk(n, jc, '29')
+        && changedOk(n, jc, '30');
     }
 
     // عدد الأجزاء اللي اتقرت فعلاً (مش المحجوزة بس)
@@ -202,33 +212,35 @@ service cloud.firestore {
     }
 
     function validStatsUpdate(o, n) {
-      return n.diff(o).affectedKeys().hasOnly(['tasbeeh', 'duas', 'khatmas', 'juz', 'lastAt', 'surahs', 'log'])
+      let ch = n.diff(o).affectedKeys();
+      return ch.hasOnly(['tasbeeh', 'duas', 'khatmas', 'juz', 'lastAt', 'surahs', 'log', 'sadaqa'])
         // التسبيح بيزيد بس، وبحد أقصى ٢٠٠٠ في المرة
         && n.tasbeeh is int && n.tasbeeh >= o.tasbeeh && n.tasbeeh <= o.tasbeeh + 2000
         // الدعاء بيزيد واحد واحد
         && n.duas is int && n.duas >= o.duas && n.duas <= o.duas + 1
+        // «اتصدقت عنه» بيزيد واحد واحد (من غير مبالغ)
+        && (!('sadaqa' in ch) || (n.sadaqa is int && n.sadaqa >= o.get('sadaqa', 0) && n.sadaqa <= o.get('sadaqa', 0) + 1))
         // السور القصيرة بتزيد واحد واحد
-        && (!('surahs' in n) || validSurahs(o.get('surahs', {}), n.surahs))
+        && (!('surahs' in ch) || validSurahs(o.get('surahs', {}), n.surahs))
         // آخر الأعمال: لستة صغيرة
-        && (!('log' in n) || (n.log is list && n.log.size() <= 12))
-        && n.khatmas is int
-        && n.juz is map && n.juz.size() <= 30
-        && n.juz.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10',
-                                 '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',
-                                 '21', '22', '23', '24', '25', '26', '27', '28', '29', '30'])
+        && (!('log' in ch) || (n.log is list && n.log.size() <= 12))
         && (
+          // الختمة متغيّرتش (تسبيح، دعاء، صدقة، سورة)
+          !ch.hasAny(['juz', 'khatmas', 'lastAt'])
+          ||
           // تغيير جزء واحد بس (حجز، أو خلّص، أو إلغاء حجز)
-          (n.khatmas == o.khatmas
-            && n.juz.size() >= o.juz.size() - 1
-            && n.juz.size() <= o.juz.size() + 1
-            && allJuzOk(n.juz)
-            && !n.diff(o).affectedKeys().hasAny(['lastAt']))
+          (!ch.hasAny(['khatmas', 'lastAt'])
+            && n.juz is map && n.juz.size() <= 30
+            && n.juz.keys().hasOnly(['1', '2', '3', '4', '5', '6', '7', '8', '9', '10',
+                                     '11', '12', '13', '14', '15', '16', '17', '18', '19', '20',
+                                     '21', '22', '23', '24', '25', '26', '27', '28', '29', '30'])
+            && oneJuzChange(o.juz, n.juz))
           ||
           // الختمة خلصت: العدّاد يزيد واحد والأجزاء تتصفّر
-          (n.khatmas == o.khatmas + 1
-            && doneCount(o.juz) >= 29
-            && n.juz.size() == 0
-            && n.lastAt == request.time)
+          (n.khatmas is int && n.khatmas == o.khatmas + 1
+            && n.juz is map && n.juz.size() == 0
+            && n.lastAt == request.time
+            && doneCount(o.juz) >= 29)
         );
     }
   }

@@ -5,11 +5,8 @@
 //  reader.js (المصحف)، extras.js (كارت QR والتذكيرات)، quran-meta.js
 // =====================================================================
 
-import {
-  $, $$, ls, ar, esc, err, tsMs, count, ago, firstWord, withTimeout, toast, copyText, problemText,
-  chainAt, parseDay, gregText, hijriText, anniversary,
-} from './util.js';
-import { JUZ, DHIKR, DUA, HADITH, IDEAS, SHORT_SURAHS, MILESTONES, I } from './data.js';
+import { $, $$, ls, ar, esc, err, tsMs, count, ago, firstWord, withTimeout, toast, copyText, problemText, chainAt, parseDay, gregText, hijriText, anniversary, specialDay, addDays, shortDate } from './util.js';
+import { JUZ, DHIKR, DUA, HADITH, IDEAS, SHORT_SURAHS, MILESTONES, I, MORE_DUAS } from './data.js';
 import { CONFIGURED, getStore, juzState } from './store.js';
 // المصحف والكارت بيتحمّلوا لما حد يحتاجهم بس، عشان أول فتحة تبقى أسرع
 let readerMod = null;
@@ -76,6 +73,7 @@ document.addEventListener('click', (e) => {
 });
 
 // من مغرب الخميس لآخر يوم الجمعة
+const NEWS_V = '12';   // غيّر الرقم ده لما يبقى في جديد يستاهل إعلان
 const isKahfTime = () => { const d = new Date(); return d.getDay() === 5 || (d.getDay() === 4 && d.getHours() >= 17); };
 const isFridayEve = () => { const d = new Date(); return d.getDay() === 4 && d.getHours() >= 17; };
 
@@ -227,6 +225,11 @@ function pageFields(p = {}) {
       <input type="date" id="f-died" max="${today()}" value="${esc(p.died || '')}">
     </div>
     <div class="field">
+      <label for="f-goal">نختم القرآن قبل يوم <small>اختياري، زي الأربعين. الصفحة هتعدّ الأيام والأجزاء الفاضلة</small></label>
+      <input type="date" id="f-goal" value="${esc(p.goal || '')}">
+      <button type="button" class="link" id="goal-40" hidden></button>
+    </div>
+    <div class="field">
       <label for="f-dua">الدعاء <small>تقدر تعدّله أو تكتب دعاء من عندك</small></label>
       <textarea id="f-dua" maxlength="1500" rows="7">${esc(dua)}</textarea>
       <button type="button" class="link" id="dua-reset" ${custom ? '' : 'hidden'}>رجّع الدعاء المأثور</button>
@@ -264,6 +267,20 @@ function bindPageFields(root, initial = {}) {
     } catch { toast('الصورة دي مش مدعومة. جرّب صورة JPG أو PNG.'); }
     e.target.value = '';
   });
+  // زرار «يوم الأربعين»: ٤٠ يوم من يوم الوفاة نفسه
+  const diedIn = $('#f-died', root);
+  const goalIn = $('#f-goal', root);
+  const forty = $('#goal-40', root);
+  const syncForty = () => {
+    const d = addDays(diedIn.value, 39);
+    forty.hidden = !d || d < today() || goalIn.value === d;
+    if (d) forty.textContent = `خليه يوم الأربعين (${shortDate(parseDay(d))})`;
+  };
+  diedIn.addEventListener('input', syncForty);
+  goalIn.addEventListener('input', syncForty);
+  forty.addEventListener('click', () => { goalIn.value = addDays(diedIn.value, 39); syncForty(); });
+  syncForty();
+
   $('#photo-rm', root).addEventListener('click', () => {
     photo = '';
     $('#photo-prev', root).innerHTML = I.camera;
@@ -275,7 +292,10 @@ function bindPageFields(root, initial = {}) {
     if (!name) throw err('no-name');
     const g = gender();
     const died = $('#f-died', root).value;
+    const goal = /^\d{4}-\d{2}-\d{2}$/.test(goalIn.value) ? goalIn.value : '';
     return {
+      // الميعاد بيتبعت بس لو فيه ميعاد، أو لو كان فيه وعايزين نشيله
+      ...(goal || initial.goal ? { goal } : {}),
       name: name.slice(0, 80),
       gender: g,
       photo,
@@ -491,6 +511,9 @@ async function renderMemorial(id) {
   ls.set('athar-last', id);                       // آخر صفحة اتفتحت، عشان التطبيق يرجعلها
 
   let ownerKey = await findOwnerKey(id, page);
+  // إعلان «الجديد في أثر»: بيظهر مرة واحدة بس، وللي كانوا بيستخدموا التطبيق قبل كده بس
+  const showNews = ls.get('athar-news') !== NEWS_V && myPages().length > 0;
+  if (!showNews) ls.set('athar-news', NEWS_V);
   rememberPage({ id, name: page.name });
   document.title = `${page.name} — أثر`;
   const g = genderOf(page);
@@ -502,6 +525,7 @@ async function renderMemorial(id) {
   const dhikrIdx = savedDhikr >= 0 && savedDhikr < DHIKR.length ? savedDhikr : 0;
   const diedDate = parseDay(page.died);
   const ann = anniversary(page.died);
+  const special = specialDay();
   const myName = () => ls.get('athar-name') || '';
 
   app.innerHTML = `
@@ -543,6 +567,30 @@ async function renderMemorial(id) {
     </nav>
 
     <div class="wrap">
+      ${showNews ? `<aside class="news" id="news" aria-labelledby="news-h">
+        <p class="news-tag">تحديث جديد</p>
+        <h2 id="news-h">✨ الجديد في أثر</h2>
+        <ul>
+          ${[
+            ['📖', 'ختمة بميعاد', 'اختار يوم زي الأربعين، والصفحة تعدّ الأيام والأجزاء الفاضلة'],
+            ['🌅', 'أذكار الصباح والمساء', 'كل ذكر وجنبه عدّاد، وبيبدأ من جديد كل يوم'],
+            ['💚', `اتصدقت ${g('عنه', 'عنها')}`, 'زرار وعدّاد في قسم الصدقة الجارية، من غير مبالغ'],
+            ['🤲', 'أدعية مأثورة أكتر', '٨ أدعية بمصادرها، تنسخ اللي يريّحك وتبعته'],
+            ['🕋', 'يوم عرفة والعشر الأواخر', 'كارت وتذكير يفكّرك تدعي في الأيام دي'],
+            ['📊', 'ملخص الأسبوع', 'إشعار الجمعة هيقولك اتقرا كام جزء واتسبّح كام مرة'],
+          ].map(([e, t, d]) => `<li><span class="news-e" aria-hidden="true">${e}</span><div><b>${t}</b><span>${d}</span></div></li>`).join('')}
+        </ul>
+        ${ownerKey ? '<p class="news-own">✏️ انت صاحب الصفحة: حدد ميعاد الختمة من «تعديل الصفحة»</p>' : ''}
+        <button class="btn news-btn" type="button" id="news-ok">تمام، فهمت 👍</button>
+      </aside>` : ''}
+      ${special ? `<aside class="kahf special" id="special">
+        <p>${{
+          arafah: `<b>يوم عرفة 🤍</b><br>خير الدعاء دعاء يوم عرفة. ادعي لـ${esc(page.name)} النهارده.`,
+          'arafah-eve': `<b>بكرة يوم عرفة 🤍</b><br>خير الدعاء دعاء يوم عرفة، متنساش تدعي لـ${esc(page.name)}.`,
+          ten: `<b>العشر الأواخر 🤍</b><br>ادعي لـ${esc(page.name)} في ليالي العشر، يمكن توافق ليلة القدر.`,
+        }[special]}</p>
+        <a class="btn primary sm" href="#dua">ادعي${g('له', 'لها')} دلوقتي</a>
+      </aside>` : ''}
       <aside class="kahf" id="kahf" ${isKahfTime() ? '' : 'hidden'}>
         <p>${isFridayEve()
           ? `<b>ليلة جمعة مباركة 🤍</b><br>اقرا سورة الكهف الليلة دي، وادعي لـ${esc(page.name)}.`
@@ -553,6 +601,7 @@ async function renderMemorial(id) {
       <section class="sec" id="khatma" aria-labelledby="h-khatma">
         <h2 id="h-khatma">ختمة قرآن جماعية</h2>
         <p class="sub" id="khatma-sub"></p>
+        <p class="khatma-goal" id="khatma-goal" hidden></p>
         <div class="juz-grid" id="juz-grid">
           ${JUZ.map((_, i) => `<button class="juz free" data-j="${i + 1}" type="button"></button>`).join('')}
         </div>
@@ -622,6 +671,7 @@ async function renderMemorial(id) {
         <p class="sub">اقرا الدعاء من قلبك، وبعدها دوس الزرار عشان أهل${g('ه', 'ها')} يعرفوا إن في ناس بتدعي${g('له', 'لها')}.</p>
         <blockquote class="dua-text">${esc(dua)}</blockquote>
         ${isDefaultDua ? '<p class="src">من حديث رواه مسلم</p>' : ''}
+        <button class="link more-duas" type="button" id="more-duas">${I.book} أدعية تانية مأثورة</button>
         <div class="dua-actions">
           <button class="btn primary" id="dua-btn" type="button">${g('دعيتله', 'دعيتلها')} 🤲</button>
           <span class="dua-count" id="dua-count"></span>
@@ -655,6 +705,13 @@ async function renderMemorial(id) {
         <ul class="ideas">
           ${IDEAS(g).map(([ic, t, d]) => `<li class="idea"><span class="ic">${I[ic]}</span><div><h3>${t}</h3><p>${d}</p></div></li>`).join('')}
         </ul>
+        <div class="sadaqa-box">
+          <p>طلّعت صدقة بنيّة ${g('عنه', 'عنها')}؟ دوس الزرار عشان أهل${g('ه', 'ها')} يفرحوا. من غير مبالغ ولا تفاصيل.</p>
+          <div class="dua-actions">
+            <button class="btn primary" id="sadaqa-btn" type="button">اتصدقت ${g('عنه', 'عنها')} 🤍</button>
+            <span class="dua-count" id="sadaqa-count"></span>
+          </div>
+        </div>
       </section>
 
       <section class="share-end">
@@ -673,7 +730,7 @@ async function renderMemorial(id) {
   if (!location.hash) scrollTo(0, 0);
 
   // ------------------------------- الحالة
-  let stats = { tasbeeh: 0, duas: 0, khatmas: 0, juz: {}, surahs: {}, log: [] };
+  let stats = { tasbeeh: 0, duas: 0, khatmas: 0, sadaqa: 0, juz: {}, surahs: {}, log: [] };
   let msgs = [];
   let prevKhatmas = null;
   let iCompleted = false;
@@ -708,7 +765,37 @@ async function renderMemorial(id) {
     $('#progress-line').textContent = `الختمة رقم ${ar(k + 1)}: اتقرا ${ar(done)} من ٣٠ جزء` + (reserved ? `، و${ar(reserved)} محجوز` : '');
     $('#khatma-sub').innerHTML = `احجز جزء واقراه ${g('لروحه', 'لروحها')} هنا في الصفحة. لما الثلاثين جزء يخلصوا، بتبدأ ختمة جديدة.`
       + (k > 0 ? `<br>الحمد لله، خلص ${count(k, ['ختمة واحدة', 'ختمتين', 'ختمات', 'ختمة'])} لحد دلوقتي.` : '');
+    paintGoal(done);
     return done;
+  }
+
+  // ميعاد الختمة (لو صاحب الصفحة حدده)
+  function paintGoal(done) {
+    const el = $('#khatma-goal');
+    const goal = parseDay(page.goal);
+    const now = new Date(); now.setHours(0, 0, 0, 0);
+    if (!goal || goal < now) { el.hidden = true; return; }
+    const days = Math.round((goal - now) / 864e5);
+    const isForty = page.died && addDays(page.died, 39) === page.goal;
+    const label = isForty ? `الأربعين (${shortDate(goal)})` : shortDate(goal);
+    // لو ختمة خلصت في الفترة دي (من الوفاة، أو من شهرين قبل الميعاد)
+    const since = parseDay(page.died) || new Date(goal - 60 * 864e5);
+    const lastAt = stats.lastAt ? tsMs(stats.lastAt) : 0;
+    el.hidden = false;
+    if (lastAt && lastAt >= since.getTime() && (stats.khatmas || 0) > 0) {
+      el.innerHTML = `الحمد لله، ختمنا قبل ${label} 🤍`;
+      return;
+    }
+    const left = 30 - done;
+    const juzLeft = count(left, ['جزء واحد', 'جزئين', 'أجزاء', 'جزء']);
+    el.innerHTML = days === 0
+      ? `النهارده ${isForty ? 'الأربعين' : 'يوم الهدف'}، فاضل <b>${juzLeft}</b>`
+      : `هدفنا نختم قبل ${label}<br>فاضل <b>${count(days, ['يوم واحد', 'يومين', 'أيام', 'يوم'])}</b> و<b>${juzLeft}</b>`;
+  }
+
+  function paintSadaqa() {
+    const n = stats.sadaqa || 0;
+    $('#sadaqa-count').textContent = n ? `اتصدّقوا ${g('عنه', 'عنها')} ${count(n, ['مرة', 'مرتين', 'مرات', 'مرة'])}` : '';
   }
 
   function paintSurahs() {
@@ -775,14 +862,14 @@ async function renderMemorial(id) {
   // ------------------------------- البيانات المباشرة
   cleanup.push(store.watchStats(id, (s) => {
     if (!s) return;
-    stats = { tasbeeh: 0, duas: 0, khatmas: 0, juz: {}, surahs: {}, log: [], ...s };
+    stats = { tasbeeh: 0, duas: 0, khatmas: 0, sadaqa: 0, juz: {}, surahs: {}, log: [], ...s };
     loaded = true;
     if (prevKhatmas !== null && stats.khatmas > prevKhatmas && !iCompleted) {
       toast(`الحمد لله، خلصت الختمة رقم ${ar(stats.khatmas)} وابتدت ختمة جديدة`, 4000);
     }
     iCompleted = false;
     prevKhatmas = stats.khatmas;
-    paintKhatma(); paintSurahs(); paintLog(); paintTasbeeh(); paintDuas();
+    paintKhatma(); paintSurahs(); paintLog(); paintTasbeeh(); paintDuas(); paintSadaqa();
   }, (e) => { console.error(e); toast(problemText(e), 6000); }));
 
   cleanup.push(store.watchMsgs(id, (list) => { msgs = list || []; paintMsgs(); }, (e) => {
@@ -790,7 +877,7 @@ async function renderMemorial(id) {
     $('#msg-list').innerHTML = '<li class="msg-empty">مقدرناش نحمّل الدعوات دلوقتي.</li>';
   }));
 
-  paintKhatma(); paintTasbeeh(); paintDuas(); paintSurahs();
+  paintKhatma(); paintTasbeeh(); paintDuas(); paintSurahs(); paintSadaqa();
 
   // ------------------------------- الختمة
   $('#juz-grid').addEventListener('click', (e) => {
@@ -946,6 +1033,9 @@ async function renderMemorial(id) {
 
   // ------------------------------- سورة الكهف يوم الجمعة
   $('#kahf-read').addEventListener('click', () => openReader({ surah: 18 }));
+  if (location.hash === '#special' && $('#special')) { // جاي من إشعار يوم عرفة أو العشر
+    requestAnimationFrame(() => $('#special').scrollIntoView({ behavior: 'smooth', block: 'center' }));
+  }
   if (location.hash === '#kahf') { // جاي من إشعار الجمعة
     $('#kahf').hidden = false;
     requestAnimationFrame(() => $('#kahf').scrollIntoView({ behavior: 'smooth', block: 'center' }));
@@ -983,6 +1073,40 @@ async function renderMemorial(id) {
     catch (ex) { console.error(ex); if (ex.code !== 'timeout') toast(problemText(ex), 6000); }
     setTimeout(() => { duaBtn.disabled = false; duaBtn.textContent = duaLabel; }, 12000);
   });
+
+  // ------------------------------- أدعية تانية مأثورة
+  $('#more-duas').addEventListener('click', () => {
+    const list = MORE_DUAS(g, page.name);
+    openSheet(`
+      <h3 id="sheet-title">أدعية مأثورة ${g('له', 'لها')}</h3>
+      <p class="note">اختار الدعاء اللي يريّحك، وانسخه لو عايز تبعته لحد.</p>
+      <ul class="more-list">
+        ${list.map((d, i) => `<li>
+          <p class="${d.quran ? 'md-q' : 'md-t'}">${esc(d.t)}</p>
+          <div class="md-row"><span class="src">${esc(d.src)}</span>
+            <button class="btn ghost sm" type="button" data-copy-dua="${i}">${I.copy} انسخ</button></div>
+        </li>`).join('')}
+      </ul>
+      <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
+    $('.more-list', sheet).addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-copy-dua]');
+      if (b && await copyText(list[+b.dataset.copyDua].t)) toast('اتنسخ الدعاء');
+    });
+  });
+
+  // ------------------------------- اتصدقت عنه
+  const sadaqaBtn = $('#sadaqa-btn');
+  const sadaqaLabel = sadaqaBtn.textContent;
+  sadaqaBtn.addEventListener('click', async () => {
+    sadaqaBtn.disabled = true;
+    sadaqaBtn.textContent = 'تقبّل الله 🤍';
+    try { await withTimeout(store.addSadaqa(id), 15000); }
+    catch (ex) { console.error(ex); if (ex.code !== 'timeout') toast(problemText(ex), 6000); }
+    setTimeout(() => { sadaqaBtn.disabled = false; sadaqaBtn.textContent = sadaqaLabel; }, 12000);
+  });
+
+  // ------------------------------- الجديد
+  $('#news-ok')?.addEventListener('click', () => { ls.set('athar-news', NEWS_V); $('#news').remove(); });
 
   // ------------------------------- التذكير
   $$('[data-remind]').forEach((b) => b.addEventListener('click', async () => {

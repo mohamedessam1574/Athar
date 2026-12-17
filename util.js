@@ -130,6 +130,28 @@ function hijriMD(d) {
     return `${p.find((x) => x.type === 'month').value}-${p.find((x) => x.type === 'day').value}`;
   } catch { return null; }
 }
+// الأيام المميزة بالهجري (أم القرى). ممكن تفرق يوم عن مصر.
+// arafah يوم عرفة، arafah-eve ليلة عرفة، ten العشر الأواخر من رمضان
+export function specialDay(now = new Date()) {
+  const md = hijriMD(now);
+  if (!md) return null;
+  const [m, d] = md.split('-').map(Number);
+  const eve = now.getHours() >= 17;
+  if (m === 12 && d === 9) return 'arafah';
+  if (m === 12 && d === 8 && eve) return 'arafah-eve';
+  if (m === 9 && (d >= 21 || (d === 20 && eve))) return 'ten';
+  return null;
+}
+export function addDays(s, n) {
+  const d = parseDay(s);
+  if (!d) return '';
+  d.setDate(d.getDate() + n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+export function shortDate(d) {
+  return new Intl.DateTimeFormat('ar-EG', { day: 'numeric', month: 'long' }).format(d);
+}
+
 // كام يوم فاضل على الذكرى السنوية (ميلادي أو هجري، الأقرب) لو خلال أسبوع
 export function anniversary(died) {
   const d = parseDay(died);

@@ -107,6 +107,7 @@ async function firebaseStore(cfg) {
     },
     addTasbeeh(id, n) { return F.updateDoc(statsRef(id), { tasbeeh: F.increment(n) }); },
     addDua(id) { return F.updateDoc(statsRef(id), { duas: F.increment(1) }); },
+    addSadaqa(id) { return F.updateDoc(statsRef(id), { sadaqa: F.increment(1) }); },
 
     juz(id, n, action, who) {
       return F.runTransaction(db, async (tx) => {
@@ -237,6 +238,7 @@ function demoStore() {
     watchStats(id, onData) { return watch('stats', id, onData); },
     async addTasbeeh(id, n) { mutate(id, (s) => { s.tasbeeh += n; }); },
     async addDua(id) { mutate(id, (s) => { s.duas += 1; }); },
+    async addSadaqa(id) { mutate(id, (s) => { s.sadaqa = (s.sadaqa || 0) + 1; }); },
     async juz(id, n, action, who) {
       return mutate(id, (s) => {
         const plan = planJuz(s, n, action, who);
