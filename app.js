@@ -77,6 +77,7 @@ document.addEventListener('click', (e) => {
 
 // من مغرب الخميس لآخر يوم الجمعة
 const isKahfTime = () => { const d = new Date(); return d.getDay() === 5 || (d.getDay() === 4 && d.getHours() >= 17); };
+const isFridayEve = () => { const d = new Date(); return d.getDay() === 4 && d.getHours() >= 17; };
 
 // ---------------------------------------------------------------------
 //  أجزاء مشتركة
@@ -543,7 +544,9 @@ async function renderMemorial(id) {
 
     <div class="wrap">
       <aside class="kahf" id="kahf" ${isKahfTime() ? '' : 'hidden'}>
-        <p><b>جمعة مباركة 🤍</b><br>اقرا سورة الكهف النهارده، وادعي لـ${esc(page.name)} في ساعة الإجابة.</p>
+        <p>${isFridayEve()
+          ? `<b>ليلة جمعة مباركة 🤍</b><br>اقرا سورة الكهف الليلة دي، وادعي لـ${esc(page.name)}.`
+          : `<b>جمعة مباركة 🤍</b><br>اقرا سورة الكهف النهارده، وادعي لـ${esc(page.name)} في ساعة الإجابة.`}</p>
         <button class="btn primary sm" type="button" id="kahf-read">${I.read} اقرا سورة الكهف</button>
       </aside>
 
