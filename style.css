@@ -480,6 +480,59 @@ html.reading .toast { bottom: calc(96px + env(safe-area-inset-bottom)); }
 .sc-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: auto; }
 .sc-actions .btn { padding-inline: .4em; font-size: .86rem; min-height: 40px; }
 
+/* الأذكار */
+.az-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.az-card {
+  appearance: none; cursor: pointer; text-align: start; color: var(--ink);
+  background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
+  padding: 1rem .95rem .9rem; display: flex; flex-direction: column; gap: .2rem;
+  font: inherit; position: relative;
+}
+.az-card:active { transform: scale(.98); }
+.az-card .az-name { font-family: var(--f-text); font-weight: 700; font-size: 1.35rem; line-height: 1.3; }
+.az-card .az-p { font-size: .86rem; color: var(--muted); }
+.az-card.now { border-color: var(--basil); box-shadow: inset 0 0 0 1px var(--basil); }
+.az-card.now::after {
+  content: "دلوقتي"; position: absolute; top: .7rem; inset-inline-end: .8rem;
+  font-size: .72rem; color: var(--basil-ink); background: var(--basil-soft);
+  border-radius: 999px; padding: .05rem .55rem;
+}
+.az-head { display: flex; align-items: baseline; justify-content: space-between; gap: 1rem; }
+.az-head .link { font-size: .9rem; }
+.az-bar { height: 6px; border-radius: 6px; background: var(--line); overflow: hidden; margin: 1rem 0 .3rem; }
+.az-bar span { display: block; height: 100%; background: var(--basil); border-radius: 6px; transition: width .4s ease; }
+.az-count { font-size: .88rem; color: var(--muted); margin: 0; }
+.az-end { text-align: center; background: var(--brass-soft); color: var(--brass-ink); border-radius: 16px; padding: .9rem 1rem 1rem; margin-top: .9rem; }
+.az-end[hidden] { display: none; }
+.az-end p { margin: 0 0 .6rem; }
+.azkar { list-style: none; margin: 1rem 0 .4rem; padding: 0; display: grid; gap: 10px; }
+.zikr {
+  appearance: none; cursor: pointer; width: 100%; text-align: start; color: var(--ink);
+  background: var(--stone); border: 1px solid var(--line); border-radius: 16px;
+  padding: .9rem 1rem .75rem; display: flex; flex-direction: column; gap: .35rem;
+  font: inherit; -webkit-tap-highlight-color: transparent;
+  transition: background-color .3s ease, opacity .3s ease;
+}
+.zikr .z-title { font-size: .82rem; font-weight: 480; color: var(--brass-ink); }
+.zikr .z-text { font-family: var(--f-text); font-size: 1.22rem; line-height: 2; }
+.zikr .z-q { font-family: "Amiri Quran", var(--f-text); font-size: 1.3rem; line-height: 2.3; }
+.zikr .z-q.bsm { text-align: center; font-size: 1.12rem; color: var(--muted); }
+.zikr .z-foot { display: flex; align-items: center; justify-content: space-between; gap: .6rem; border-top: 1px solid var(--line); padding-top: .5rem; margin-top: .1rem; }
+.zikr .z-times { font-size: .8rem; color: var(--muted); }
+.zikr .z-left {
+  flex: none; font-size: .86rem; font-weight: 520; color: var(--on-basil);
+  background: var(--basil); border-radius: 999px; padding: .15rem .8rem;
+}
+.zikr.tap { animation: zikrTap .25s ease; }
+@keyframes zikrTap { 50% { transform: scale(.985); } }
+.zikr.done { opacity: .62; background: transparent; cursor: default; }
+.zikr.done .z-text, .zikr.done .z-q {
+  display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden;
+}
+.zikr.done .z-q ~ .z-q { display: none; }
+.zikr.done .z-left { background: var(--brass-soft); color: var(--brass-ink); }
+@media (prefers-reduced-motion: reduce) { .zikr.tap { animation: none; } }
+
 .log ul { list-style: none; margin: .6rem 0 0; padding: 0; }
 .log li {
   display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;

@@ -1,6 +1,6 @@
 // Service worker بتاع «أثر»: بيخلي التطبيق يفتح حتى لو النت ضعيف.
 // لما تعدّل أي ملف وترفعه، غيّر رقم النسخة هنا (v1 ← v2) عشان الكل ياخد التعديل.
-const CACHE = 'athar-v7';
+const CACHE = 'athar-v8';
 
 const SHELL = [
   './',
@@ -12,6 +12,7 @@ const SHELL = [
   './store.js',
   './reader.js',
   './extras.js',
+  './azkar.js',
   './quran-meta.js',
   './vendor/qrcode.mjs',
   './firebase-config.js',

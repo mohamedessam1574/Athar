@@ -15,6 +15,7 @@ import { CONFIGURED, getStore, juzState } from './store.js';
 let readerMod = null;
 const reader = async () => (readerMod ||= await import('./reader.js'));
 const extras = () => import('./extras.js');
+const azkar = () => import('./azkar.js');
 const openReader = async (opts) => (await reader()).openReader(opts);
 const closeReader = (fromPop) => { if (readerMod) readerMod.closeReader(fromPop); };
 
@@ -502,6 +503,7 @@ async function renderMemorial(id) {
       <ul>
         <li><a href="#khatma">الختمة</a></li>
         <li><a href="#tasbeeh">التسبيح</a></li>
+        <li><a href="#azkar">الأذكار</a></li>
         <li><a href="#dua">الدعاء</a></li>
         <li><a href="#sadaqa">صدقة جارية</a></li>
       </ul>
@@ -563,6 +565,15 @@ async function renderMemorial(id) {
         <div class="goal">
           <div class="goal-bar" aria-hidden="true"><span id="goal-fill"></span></div>
           <p id="goal-text"></p>
+        </div>
+      </section>
+
+      <section class="sec" id="azkar" aria-labelledby="h-azkar">
+        <h2 id="h-azkar">أذكار الصباح والمسا</h2>
+        <p class="sub">كل ذكر وجنبه عدّاد، دوس عليه كل ما تقوله. العدّاد على موبايلك انت بس، وبيبدأ من جديد كل يوم.</p>
+        <div class="az-cards">
+          <button class="az-card" type="button" data-az="m"><span class="az-name">أذكار الصباح</span><span class="az-p" id="az-p-m">&nbsp;</span></button>
+          <button class="az-card" type="button" data-az="e"><span class="az-name">أذكار المسا</span><span class="az-p" id="az-p-e">&nbsp;</span></button>
         </div>
       </section>
 
@@ -892,6 +903,28 @@ async function renderMemorial(id) {
   document.addEventListener('visibilitychange', onHide);
   addEventListener('pagehide', flush);
   cleanup.push(() => { flush(); document.removeEventListener('visibilitychange', onHide); removeEventListener('pagehide', flush); });
+
+  // ------------------------------- الأذكار
+  async function paintAzkar() {
+    const { progress, nowPeriod } = await azkar();
+    const now = nowPeriod();
+    for (const p of ['m', 'e']) {
+      const { done, total } = progress(p);
+      const el = $(`#az-p-${p}`);
+      if (!el) return;
+      el.textContent = done === total ? '✓ خلصتها النهارده' : done ? `خلصت ${ar(done)} من ${ar(total)}` : `${ar(total)} ذكر`;
+      el.closest('.az-card').classList.toggle('now', p === now);
+    }
+  }
+  paintAzkar().catch(console.error);
+  $$('[data-az]').forEach((b) => b.addEventListener('click', async () => {
+    const { openAzkar } = await azkar();
+    openAzkar({
+      p: b.dataset.az, name: page.name, openSheet, sheet,
+      onChange: () => paintAzkar().catch(console.error),
+      onDua: () => $('#dua').scrollIntoView({ behavior: 'smooth' }),
+    });
+  }));
 
   // ------------------------------- الدعاء
   const duaBtn = $('#dua-btn');
