@@ -2,8 +2,11 @@ name: إشعار الجمعة
 
 on:
   schedule:
-    - cron: '0 11 * * 5'      # كل جمعة 11:00 UTC = ١ الضهر شتاءً أو ٢ صيفاً بتوقيت مصر (بعد صلاة الجمعة)
-    - cron: '0 6 * * *'       # كل يوم 6:00 UTC = ٨ الصبح: لو النهارده يوم عرفة أو أول العشر الأواخر بيبعت تذكير، وغير كده بيخرج
+    # المواعيد مش على راس الساعة بالظبط، عشان GitHub بيأخر أو بيفوّت مواعيد راس الساعة كتير
+    - cron: '23 10 * * 5'     # كل جمعة 10:23 UTC = ١٢:٢٣ الضهر شتاءً أو ١:٢٣ صيفاً بتوقيت مصر
+    - cron: '53 10 * * 5'     # احتياطي لو اللي قبله اتفوّت (الحماية في السكريبت بتمنع إنه يتبعت مرتين)
+    - cron: '37 11 * * 5'     # احتياطي تاني
+    - cron: '13 6 * * *'      # كل يوم 6:13 UTC = ٨:١٣ الصبح: لو النهارده يوم عرفة أو أول العشر الأواخر بيبعت تذكير، وغير كده بيخرج
   workflow_dispatch:          # زرار «Run workflow» عشان تجرّب بإيدك
     inputs:
       mode:
@@ -30,11 +33,11 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           SITE_URL: https://mohamedessam1574.github.io/Athar/
-          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '0 6 * * *' && 'special' || 'friday') }}
+          MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '13 6 * * *' && 'special' || 'friday') }}
       # GitHub بيوقف المواعيد التلقائية لو الريبو فضل ٦٠ يوم من غير تعديل،
       # فبنسجّل سطر صغير كل جمعة عشان يفضل شغّال.
       - name: فضل شغّال
-        if: github.event_name == 'schedule' && github.event.schedule == '0 11 * * 5'
+        if: github.event_name == 'schedule' && github.event.schedule == '23 10 * * 5'
         run: |
           date -u > .github/last-friday.txt
           git config user.name "athar-bot"
