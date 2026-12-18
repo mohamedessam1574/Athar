@@ -58,6 +58,8 @@ export function weekLine(p, now, before) {
   return `\nالأسبوع ده ${parts.length ? `${parts.join('، ')}، و${last}` : last} 🤍`;
 }
 
+export const RESEND_GAP_MS = 20 * 3600 * 1000;   // أقل وقت بين إشعارين جمعة لنفس الصفحة
+
 export const NEWS = {
   title: '✨ الجديد في أثر',
   body: [
@@ -100,17 +102,40 @@ async function main() {
     return pages.get(id);
   }
 
+  // آخر مرة اتبعت فيها إشعار الجمعة لكل صفحة (بيتسجل في digest)
+  const digests = new Map();
+  async function digestOf(id) {
+    if (!digests.has(id)) {
+      const dg = await db.doc(`digest/${id}`).get();
+      digests.set(id, dg.exists ? dg.data() : null);
+    }
+    return digests.get(id);
+  }
+  // حماية: لو إشعار الجمعة اتبعت للصفحة دي في آخر ٢٠ ساعة (مثلاً حد شغّله بإيده
+  // وبعدين GitHub شغّل الميعاد متأخر) مش بنبعته تاني
+  async function sentRecently(id) {
+    const dg = await digestOf(id);
+    const t = dg && dg.t && (dg.t.toDate ? dg.t.toDate() : new Date(dg.t));
+    return Boolean(t && Date.now() - t.getTime() < RESEND_GAP_MS);
+  }
+
   // ملخص كل صفحة بيتحسب مرة واحدة، حتى لو كذا حد مشترك فيها
   const weekly = new Map();
   async function weekOf(id, p) {
     if (!weekly.has(id)) {
-      const [st, dg] = await Promise.all([db.doc(`stats/${id}`).get(), db.doc(`digest/${id}`).get()]);
+      const [st, dg] = await Promise.all([db.doc(`stats/${id}`).get(), digestOf(id)]);
       const now = totals(st.exists ? st.data() : {});
-      weekly.set(id, weekLine(p, now, dg.exists ? dg.data() : null));
+      weekly.set(id, weekLine(p, now, dg));
       await db.doc(`digest/${id}`).set({ ...now, t: new Date() });
     }
     return weekly.get(id);
   }
+  const fresh = new Map();                       // الصفحات اللي هتتبعت النهارده (قبل ما الـ digest يتحدّث)
+  async function okToSend(id) {
+    if (!fresh.has(id)) fresh.set(id, !(await sentRecently(id)));
+    return fresh.get(id);
+  }
+  let skipped = 0;
 
   const messages = [];
   const owners = [];
@@ -135,6 +160,7 @@ async function main() {
       const p = await pageOf(id);
       if (!p) continue;
       if (MODE === 'friday') {
+        if (!(await okToSend(id))) { skipped++; continue; }
         push(token, d.ref, {
           title: 'جمعة مباركة 🤍',
           body: `اقرا سورة الكهف النهارده، وادعي لـ ${p.name} في ساعة الإجابة.${await weekOf(id, p)}`,
@@ -172,5 +198,5 @@ async function main() {
     });
   }
   for (const ref of dead) { await ref.delete().catch(() => {}); removed++; }
-  console.log(`${MODE}${special ? ` (${special})` : ''} · اشتراكات: ${subs.size} · اتبعت: ${sent} · اتمسح (موبايلات قديمة): ${removed} · فشل: ${failed}`);
+  console.log(`${MODE}${special ? ` (${special})` : ''} · اشتراكات: ${subs.size} · اتبعت: ${sent} · اتمسح (موبايلات قديمة): ${removed} · فشل: ${failed}${skipped ? ` · اتبعتلهم خلاص النهارده: ${skipped}` : ''}`);
 }
