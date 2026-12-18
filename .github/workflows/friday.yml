@@ -10,10 +10,14 @@ on:
   workflow_dispatch:          # زرار «Run workflow» عشان تجرّب بإيدك
     inputs:
       mode:
-        description: 'friday = إشعار الجمعة، news = رسالة «الجديد في أثر» مرة واحدة'
+        description: 'friday = إشعار الجمعة، news = رسالة «الجديد في أثر» مرة واحدة، message = رسالة بالنص اللي تكتبه تحت'
         type: choice
-        options: [friday, news]
+        options: [friday, news, message]
         default: friday
+      text:
+        description: 'نص الرسالة (لـ message بس)'
+        required: false
+        default: ''
 
 permissions:
   contents: write             # عشان سطر «فضل شغّال» تحت
@@ -33,6 +37,7 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           SITE_URL: https://mohamedessam1574.github.io/Athar/
+          TEXT: ${{ inputs.text }}
           MODE: ${{ github.event_name == 'workflow_dispatch' && inputs.mode || (github.event.schedule == '13 6 * * *' && 'special' || 'friday') }}
       # GitHub بيوقف المواعيد التلقائية لو الريبو فضل ٦٠ يوم من غير تعديل،
       # فبنسجّل سطر صغير كل جمعة عشان يفضل شغّال.

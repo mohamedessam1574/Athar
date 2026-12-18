@@ -5,9 +5,11 @@
 //  MODE=friday   إشعار الجمعة + ملخص الأسبوع لكل صفحة (كل جمعة)
 //  MODE=special  تذكير يوم عرفة وأول العشر الأواخر (كل يوم الصبح، وبيخرج لو مفيش مناسبة)
 //  MODE=news     رسالة واحدة لكل موبايل عن الجديد في التطبيق (بإيدك بس من Run workflow)
+//  MODE=message  رسالة واحدة لكل موبايل بالنص اللي في TEXT (بإيدك بس من Run workflow)
 // =====================================================================
 
 const MODE = process.env.MODE || 'friday';
+const TEXT = (process.env.TEXT || '').trim().slice(0, 300);
 const SITE = (process.env.SITE_URL || 'https://mohamedessam1574.github.io/Athar/').replace(/\/?$/, '/');
 
 // ------------------------------- التاريخ الهجري (أم القرى، زي التطبيق)
@@ -82,6 +84,8 @@ async function main() {
     if (!special) { console.log(`النهارده ${h.d}/${h.m} هجري، مفيش مناسبة`); return; }
   }
 
+  if (MODE === 'message' && !TEXT) { console.error('مفيش نص للرسالة'); process.exit(1); }
+
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) { console.error('FIREBASE_SERVICE_ACCOUNT مش موجود في Secrets'); process.exit(1); }
 
@@ -149,10 +153,12 @@ async function main() {
     if (!token) continue;
     const list = [...new Set(ids)].slice(0, 30);
 
-    if (MODE === 'news') {                       // رسالة واحدة بس لكل موبايل
+    if (MODE === 'news' || MODE === 'message') { // رسالة واحدة بس لكل موبايل
       let first = null;
       for (const id of list) { if (await pageOf(id)) { first = id; break; } }
-      push(token, d.ref, { ...NEWS, url: first ? `${SITE}?p=${first}` : SITE, tag: 'athar-news' });
+      const url = first ? `${SITE}?p=${first}` : SITE;
+      if (MODE === 'news') push(token, d.ref, { ...NEWS, url, tag: 'athar-news' });
+      else push(token, d.ref, { title: 'أثر', body: TEXT, url, tag: 'athar-message' });
       continue;
     }
 
