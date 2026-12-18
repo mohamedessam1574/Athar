@@ -3,12 +3,14 @@
 //  محتاج سر FIREBASE_SERVICE_ACCOUNT في إعدادات الريبو (مش في الملفات!).
 //
 //  MODE=friday   إشعار الجمعة + ملخص الأسبوع لكل صفحة (كل جمعة)
+//  MODE=hour     «آخر ساعة من يوم الجمعة» قبل المغرب بساعة (كل جمعة، بيستنى لحد الميعاد)
 //  MODE=special  تذكير يوم عرفة وأول العشر الأواخر (كل يوم الصبح، وبيخرج لو مفيش مناسبة)
 //  MODE=news     رسالة واحدة لكل موبايل عن الجديد في التطبيق (بإيدك بس من Run workflow)
 //  MODE=message  رسالة واحدة لكل موبايل بالنص اللي في TEXT (بإيدك بس من Run workflow)
 // =====================================================================
 
 const MODE = process.env.MODE || 'friday';
+const NOW = () => (process.env.ATHAR_NOW ? new Date(process.env.ATHAR_NOW) : new Date());   // ATHAR_NOW للتجربة بس
 const TEXT = (process.env.TEXT || '').trim().slice(0, 300);
 const SITE = (process.env.SITE_URL || 'https://mohamedessam1574.github.io/Athar/').replace(/\/?$/, '/');
 
@@ -23,6 +25,43 @@ export function specialOf(h) {
   if (h.m === 9 && h.d === 20) return 'ten';
   return null;
 }
+
+// ------------------------------- ميعاد المغرب في القاهرة
+// حساب الغروب الفلكي (معادلات NOAA) + دقيقتين احتياط زي تقويم مصر.
+// بيرجّع وقت المغرب بتوقيت UTC لليوم ده بتوقيت القاهرة (الصيفي والشتوي بيتحسبوا لوحدهم).
+const CAIRO = { lat: 30.0444, lng: 31.2357 };
+export function cairoDate(date) {
+  const p = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit', weekday: 'short' })
+    .formatToParts(date);
+  const v = (t) => p.find((x) => x.type === t).value;
+  return { y: +v('year'), m: +v('month'), d: +v('day'), friday: v('weekday') === 'Fri' };
+}
+export function maghribOf(date) {
+  const { y, m, d } = cairoDate(date);
+  const rad = Math.PI / 180;
+  const jd = Date.UTC(y, m - 1, d, 12) / 864e5 + 2440587.5;
+  const t = (jd - 2451545) / 36525;
+  const L0 = (280.46646 + t * (36000.76983 + t * 0.0003032)) % 360;
+  const M = 357.52911 + t * (35999.05029 - 0.0001537 * t);
+  const e = 0.016708634 - t * (0.000042037 + 0.0000001267 * t);
+  const C = Math.sin(M * rad) * (1.914602 - t * (0.004817 + 0.000014 * t))
+    + Math.sin(2 * M * rad) * (0.019993 - 0.000101 * t) + Math.sin(3 * M * rad) * 0.000289;
+  const om = 125.04 - 1934.136 * t;
+  const lam = L0 + C - 0.00569 - 0.00478 * Math.sin(om * rad);
+  const eps = 23 + (26 + (21.448 - t * (46.815 + t * (0.00059 - t * 0.001813))) / 60) / 60 + 0.00256 * Math.cos(om * rad);
+  const decl = Math.asin(Math.sin(eps * rad) * Math.sin(lam * rad));
+  const yy = Math.tan((eps / 2) * rad) ** 2;
+  const eqTime = 4 / rad * (yy * Math.sin(2 * L0 * rad) - 2 * e * Math.sin(M * rad)
+    + 4 * e * yy * Math.sin(M * rad) * Math.cos(2 * L0 * rad)
+    - 0.5 * yy * yy * Math.sin(4 * L0 * rad) - 1.25 * e * e * Math.sin(2 * M * rad));
+  const lat = CAIRO.lat * rad;
+  const ha = Math.acos(Math.cos(90.833 * rad) / (Math.cos(lat) * Math.cos(decl)) - Math.tan(lat) * Math.tan(decl)) / rad;
+  const sunsetMin = 720 - 4 * CAIRO.lng - eqTime + 4 * ha;      // دقايق من نص ليل UTC
+  return new Date(Date.UTC(y, m - 1, d) + Math.round((sunsetMin + 2) * 60) * 1000);
+}
+export const HOUR_BEFORE_MIN = 60;      // الإشعار قبل المغرب بساعة
+export const HOUR_LATE_MIN = 15;        // لو الميعاد فات وفاضل على المغرب أقل من ربع ساعة منبعتش
+export const cairoTime = (date) => new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', hour: 'numeric', minute: '2-digit' }).format(date);
 
 // ------------------------------- أرقام وكلام عربي
 const ar = (n) => Number(n).toLocaleString('ar-EG');
@@ -86,6 +125,29 @@ async function main() {
 
   if (MODE === 'message' && !TEXT) { console.error('مفيش نص للرسالة'); process.exit(1); }
 
+  if (MODE === 'hour') {
+    const now = NOW();
+    if (!cairoDate(now).friday) { console.log('النهارده مش جمعة'); return; }
+    const maghrib = maghribOf(now);
+    const at = new Date(maghrib.getTime() - HOUR_BEFORE_MIN * 60000);
+    const wait = at.getTime() - now.getTime();
+    console.log(`المغرب ${cairoTime(maghrib)} · الإشعار ${cairoTime(at)}`);
+    if (maghrib.getTime() - now.getTime() < HOUR_LATE_MIN * 60000) { console.log('الميعاد فات، مش هنبعت'); return; }
+    // GitHub بيقفل أي تشغيل بعد ٦ ساعات، فلو الانتظار طويل (لما يبدأ من الضهر في الصيف)
+    // نستنى ٤ ساعات ونص ونسلّم لتشغيل جديد يكمّل
+    const MAX_WAIT = 300 * 60000;
+    if (wait > MAX_WAIT && !process.env.ATHAR_NOW) {
+      console.log(`فاضل ${Math.round(wait / 60000)} دقيقة، هنستنى ٤ ساعات ونص ونكمّل في تشغيل جديد`);
+      await new Promise((r) => setTimeout(r, 270 * 60000));
+      if (process.env.GITHUB_OUTPUT) (await import('node:fs')).appendFileSync(process.env.GITHUB_OUTPUT, 'again=1\n');
+      return;
+    }
+    if (wait > 0 && !process.env.ATHAR_NOW) {
+      console.log(`مستنيين ${Math.round(wait / 60000)} دقيقة`);
+      await new Promise((r) => setTimeout(r, wait));
+    }
+  }
+
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT;
   if (!raw) { console.error('FIREBASE_SERVICE_ACCOUNT مش موجود في Secrets'); process.exit(1); }
 
@@ -134,6 +196,18 @@ async function main() {
     }
     return weekly.get(id);
   }
+  // حماية «آخر ساعة»: لوحدها في hourLog/{id} عشان متتلخبطش مع إشعار الضهر
+  const hourFresh = new Map();
+  async function hourOk(id) {
+    if (!hourFresh.has(id)) {
+      const h = await db.doc(`hourLog/${id}`).get();
+      const t = h.exists && h.data().t;
+      const d = t && (t.toDate ? t.toDate() : new Date(t));
+      hourFresh.set(id, !(d && NOW().getTime() - d.getTime() < RESEND_GAP_MS));
+    }
+    return hourFresh.get(id);
+  }
+  const hourPages = new Set();
   const fresh = new Map();                       // الصفحات اللي هتتبعت النهارده (قبل ما الـ digest يتحدّث)
   async function okToSend(id) {
     if (!fresh.has(id)) fresh.set(id, !(await sentRecently(id)));
@@ -173,6 +247,15 @@ async function main() {
           url: `${SITE}?p=${id}#kahf`,
           tag: `athar-${id}`,
         });
+      } else if (MODE === 'hour') {
+        if (!(await hourOk(id))) { skipped++; continue; }
+        hourPages.add(id);
+        push(token, d.ref, {
+          title: 'ساعة الإجابة 🤲',
+          body: `آخر ساعة من يوم الجمعة، ادعي لـ ${p.name}`,
+          url: `${SITE}?p=${id}`,
+          tag: `athar-hour-${id}`,
+        });
       } else if (special === 'arafah') {
         push(token, d.ref, {
           title: 'يوم عرفة 🤍',
@@ -204,5 +287,6 @@ async function main() {
     });
   }
   for (const ref of dead) { await ref.delete().catch(() => {}); removed++; }
+  for (const id of hourPages) await db.doc(`hourLog/${id}`).set({ t: new Date() });
   console.log(`${MODE}${special ? ` (${special})` : ''} · اشتراكات: ${subs.size} · اتبعت: ${sent} · اتمسح (موبايلات قديمة): ${removed} · فشل: ${failed}${skipped ? ` · اتبعتلهم خلاص النهارده: ${skipped}` : ''}`);
 }
