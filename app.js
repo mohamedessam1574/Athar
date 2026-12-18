@@ -1146,6 +1146,21 @@ async function renderMemorial(id) {
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const pushCapable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
 
+  // لو الإشعار متفعّل على الموبايل ده: نتأكد إنه لسه شغّال فعلاً.
+  // لو الإذن اتشال نرجّع الزرار يقول إنه مش شغّال، ولو لسه مسموح نجدّد الاشتراك
+  // بهدوء (مرة كل يوم على الأكتر)، عشان لو المتصفح غيّر الاشتراك يفضل الإشعار يوصل
+  if (pushOn() && pushCapable) {
+    if (Notification.permission !== 'granted') { ls.del(pushKey); paintPush(); }
+    else {
+      const refreshKey = `athar-push-refresh-${id}`;
+      if (Date.now() - Number(ls.get(refreshKey) || 0) > 864e5) {
+        withTimeout(store.push(id, true), 30000)
+          .then(() => ls.set(refreshKey, String(Date.now())))
+          .catch((ex) => console.error(ex));
+      }
+    }
+  }
+
   $('#push-btn').addEventListener('click', () => {
     if (pushOn()) {
       openSheet(`
