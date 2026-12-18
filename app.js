@@ -1138,19 +1138,52 @@ async function renderMemorial(id) {
   // ------------------------------- إشعار الجمعة
   const pushKey = `athar-push-${id}`;
   const pushOn = () => ls.get(pushKey) === '1';
-  const paintPush = () => {
-    $('#push-btn span').textContent = pushOn() ? 'إشعار الجمعة شغّال ✓' : `إشعار كل جمعة أدعي${g('له', 'لها')} فيه`;
-  };
-  paintPush();
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && 'ontouchend' in document);
   const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
   const pushCapable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  // «denied» يعني الزائر (أو المتصفح) قافل الإشعارات للموقع ده، ومش هيطلعله سؤال تاني
+  const pushBlocked = () => pushCapable && Notification.permission === 'denied';
+  const paintPush = () => {
+    $('#push-btn span').textContent = pushOn() ? 'إشعار الجمعة شغّال ✓'
+      : pushBlocked() ? 'الإشعارات مقفولة عندك، دوس عشان تفتحها'
+      : `إشعار كل جمعة أدعي${g('له', 'لها')} فيه`;
+  };
+  paintPush();
+
+  // خطوات فتح الإشعارات حسب الموبايل
+  const unblockSteps = () => isIOS ? `
+        <ol class="steps">
+          <li>افتح <b>الإعدادات</b> في الآيفون.</li>
+          <li>ادخل <b>الإشعارات</b> وبعدين <b>أثر</b>.</li>
+          <li>شغّل <b>السماح بالإشعارات</b>.</li>
+          <li>ارجع لـ«أثر» ودوس زرار الإشعار تاني.</li>
+        </ol>` : standalone ? `
+        <ol class="steps">
+          <li>افتح <b>الإعدادات</b> في الموبايل وبعدين <b>التطبيقات</b>.</li>
+          <li>اختار <b>أثر</b> (ولو مش لاقيه اختار <b>Chrome</b>)، وبعدين <b>الإشعارات</b>.</li>
+          <li>شغّلها، وارجع هنا ودوس زرار الإشعار تاني.</li>
+        </ol>` : `
+        <ol class="steps">
+          <li>دوس على علامة القفل أو الإعدادات اللي جنب اللينك فوق في Chrome.</li>
+          <li>اختار <b>الأذونات</b> أو <b>إعدادات الموقع</b>، وبعدين <b>الإشعارات</b>.</li>
+          <li>خليها <b>سماح</b>، وارجع ودوس زرار الإشعار تاني.</li>
+        </ol>`;
+  const androidAppTip = isIOS ? '' : `
+        <p class="note">ولو فتحتها ولسه مش بيوصلك حاجة: من إعدادات الموبايل ← التطبيقات ← Chrome ← الإشعارات اتأكد إنها مفتوحة، ومن البطارية خلّي Chrome «غير مقيّد». الحاجات دي الصفحة مش بتقدر تشوفها بنفسها.</p>`;
+  const showBlocked = () => openSheet(`
+        <h3 id="sheet-title">الإشعارات مقفولة على الموبايل ده</h3>
+        <p class="note">عشان كده إشعار الجمعة مش هيوصلك. افتحها كده:</p>${unblockSteps()}${androidAppTip}
+        <div class="close-row"><button class="link" data-close type="button">تمام</button></div>`);
 
   // لو الإشعار متفعّل على الموبايل ده: نتأكد إنه لسه شغّال فعلاً.
   // لو الإذن اتشال نرجّع الزرار يقول إنه مش شغّال، ولو لسه مسموح نجدّد الاشتراك
   // بهدوء (مرة كل يوم على الأكتر)، عشان لو المتصفح غيّر الاشتراك يفضل الإشعار يوصل
   if (pushOn() && pushCapable) {
-    if (Notification.permission !== 'granted') { ls.del(pushKey); paintPush(); }
+    if (Notification.permission !== 'granted') {
+      ls.del(pushKey); paintPush();
+      // كان مفعّل الإشعار وبعدين اتقفل: نقوله مرة عشان ميفتكرش إنه لسه هيوصله
+      if (Notification.permission === 'denied') toast('إشعار الجمعة وقف عشان الإشعارات اتقفلت. دوس زراره عشان تعرف تفتحها إزاي', 6000);
+    }
     else {
       const refreshKey = `athar-push-refresh-${id}`;
       if (Date.now() - Number(ls.get(refreshKey) || 0) > 864e5) {
@@ -1161,11 +1194,20 @@ async function renderMemorial(id) {
     }
   }
 
+  try {
+    navigator.permissions?.query({ name: 'notifications' }).then((st) => {
+      st.onchange = () => {
+        if (pushOn() && Notification.permission !== 'granted') ls.del(pushKey);
+        paintPush();
+      };
+    }).catch(() => {});
+  } catch {}
+
   $('#push-btn').addEventListener('click', () => {
     if (pushOn()) {
       openSheet(`
         <h3 id="sheet-title">إشعار الجمعة شغّال</h3>
-        <p class="note">كل جمعة الضهر هيوصلك على الموبايل ده إشعار يفكّرك تقرا سورة الكهف وتدعي لـ ${esc(page.name)}، ولما تدوس عليه هتفتح الصفحة.</p>
+        <p class="note">كل جمعة الضهر هيوصلك على الموبايل ده إشعار يفكّرك تقرا سورة الكهف وتدعي لـ ${esc(page.name)}، ولما تدوس عليه هتفتح الصفحة.</p>${androidAppTip.replace('ولو فتحتها ولسه', 'لو')}
         <div class="stack"><button class="btn ghost" type="button" id="push-off">وقّف الإشعار</button></div>
         <p class="err" id="sheet-err" role="alert"></p>
         <div class="close-row"><button class="link" data-close type="button">إغلاق</button></div>`);
@@ -1191,6 +1233,7 @@ async function renderMemorial(id) {
         <div class="close-row"><button class="link" data-close type="button">تمام</button></div>`);
       return;
     }
+    if (pushBlocked()) { showBlocked(); return; }
     if (!pushCapable) {
       openSheet(`
         <h3 id="sheet-title">المتصفح ده مش بيدعم الإشعارات</h3>
@@ -1211,14 +1254,16 @@ async function renderMemorial(id) {
       const permP = Notification.permission === 'granted' ? Promise.resolve('granted') : Notification.requestPermission();
       b.disabled = true; b.textContent = 'لحظة…';
       try {
-        if ((await permP) !== 'granted') throw err('push-denied');
+        const perm = await permP;
+        if (perm === 'denied') { paintPush(); showBlocked(); return; }
+        if (perm !== 'granted') throw err('push-denied');
         await withTimeout(store.push(id, true), 30000);
         ls.set(pushKey, '1'); paintPush(); sheet.close();
         toast('تمام! هيوصلك إشعار كل جمعة 🤍', 3500);
       } catch (ex) {
         console.error(ex);
         $('#sheet-err').textContent = {
-          'push-denied': 'الإشعارات مقفولة. افتحها من إعدادات الموبايل للمتصفح أو لـ«أثر»، وجرّب تاني.',
+          'push-denied': 'ملحقناش نوافق على الإشعارات. دوس الزرار تاني واختار «سماح».',
           'push-unsupported': 'المتصفح ده مش بيدعم الإشعارات. جرّب Chrome، أو استخدم التقويم.',
           'push-config': 'الإشعارات لسه متفعّلتش في إعدادات التطبيق.',
           'push-demo': 'الإشعارات بتشتغل بعد ربط Firebase بس.',
